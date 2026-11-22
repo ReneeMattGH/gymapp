@@ -9,7 +9,7 @@ import React, {
   useState,
 } from 'react';
 
-import { isPreviewMode, repository, setupRequired as setupRequiredFlag } from '@/data';
+import { repository, setupRequired as setupRequiredFlag } from '@/data';
 import type { AuthResult } from '@/data/repository';
 import type {
   AppUser,
@@ -36,7 +36,7 @@ type AppContextValue = {
   reminders: ReminderSettings | null;
   progressRecords: ProgressRecord[];
   setupRequired: boolean;
-  previewMode: boolean;
+  localMode: boolean;
 
   refreshAll: () => Promise<void>;
   refreshPlan: () => Promise<void>;
@@ -133,13 +133,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   useEffect(() => {
+    // `ready` already starts as `setupRequiredFlag`, so there is nothing to boot.
+    if (setupRequiredFlag) return;
+
     let mounted = true;
 
     const boot = async () => {
-      if (setupRequiredFlag) {
-        setReady(true);
-        return;
-      }
       try {
         const current = await repository.getCurrentUser();
         if (!mounted) return;
@@ -153,13 +152,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     void boot();
 
-    const unsubscribe =
-      repository.kind !== 'preview'
-        ? repository.onAuthStateChange((next) => {
-            if (!mounted) return;
-            void applyUser(next);
-          })
-        : () => {};
+    // Supabase requires auth callbacks to return before other client calls run.
+    const unsubscribe = repository.onAuthStateChange((next) => {
+      setTimeout(() => {
+        if (!mounted) return;
+        void applyUser(next);
+      }, 0);
+    });
 
     return () => {
       mounted = false;
@@ -259,10 +258,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteAccount = useCallback(async () => {
     if (user) await AsyncStorage.removeItem(`forma.activeWorkout.${user.id}`);
     await repository.deleteAccount();
+
+    if (repository.kind === 'local') {
+      // The local repository creates a fresh, un-onboarded profile, so send the
+      // app back through onboarding instead of a sign-in screen.
+      const next = await repository.getCurrentUser();
+      await applyUser(next, true);
+      return;
+    }
+
     activeUserId.current = null;
     setUser(null);
     clearData();
-  }, [clearData, user]);
+  }, [applyUser, clearData, user]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -278,7 +286,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       reminders,
       progressRecords,
       setupRequired: setupRequiredFlag,
-      previewMode: isPreviewMode,
+      localMode: repository.kind === 'local',
       refreshAll,
       refreshPlan,
       refreshSessions,

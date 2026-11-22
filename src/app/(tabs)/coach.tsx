@@ -1,13 +1,11 @@
 import { format, parseISO } from 'date-fns';
 import {
   Clock,
-  Info,
   MessageSquare,
   Plus,
   RefreshCw,
   Send,
   Sparkles,
-  Square,
   Trash2,
 } from 'lucide-react-native';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -25,14 +23,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RichText } from '@/components/coach/RichText';
-import { TypingDots } from '@/components/coach/TypingDots';
 import { Badge, InlineError } from '@/components/ui/Misc';
 import { IconButton } from '@/components/ui/IconButton';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { repository } from '@/data';
 import type { CoachConversation, CoachMessage } from '@/data/types';
-import { aiConfigured, streamCoachReply } from '@/lib/ai';
 import { newId } from '@/lib/id';
 import { localCoachReply } from '@/lib/localCoach';
 import { exerciseName, planForDate } from '@/lib/plan';
@@ -43,7 +39,7 @@ import { fonts, radii, spacing } from '@/theme/tokens';
 export default function CoachScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { user, profile, preferences, plan, sessions, exercises, previewMode } = useApp();
+  const { user, profile, preferences, plan, sessions, exercises } = useApp();
 
   const [conversations, setConversations] = useState<CoachConversation[]>([]);
   const [current, setCurrent] = useState<CoachConversation | null>(null);
@@ -52,15 +48,12 @@ export default function CoachScreen() {
   const [busy, setBusy] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [loadingMessages, setLoadingMessages] = useState(false);
-  const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [historyVisible, setHistoryVisible] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [lastUserText, setLastUserText] = useState<string | null>(null);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   const today = plan ? planForDate(plan, new Date()) : undefined;
   const firstExerciseId = today?.exercises[0]?.exerciseId;
@@ -105,17 +98,12 @@ export default function CoachScreen() {
     void load();
     return () => {
       cancelled = true;
-      abortRef.current?.abort();
     };
   }, [user]);
 
   const loadConversation = async (conversation: CoachConversation, closeSheet = true) => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(null);
     setBusy(false);
     setError(null);
-    setNotice(null);
     setConfirmDeleteId(null);
     setCurrent(conversation);
     if (closeSheet) setHistoryVisible(false);
@@ -132,15 +120,11 @@ export default function CoachScreen() {
   };
 
   const startNew = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(null);
     setBusy(false);
     setCurrent(null);
     setMessages([]);
     setInput('');
     setError(null);
-    setNotice(null);
     setLastUserText(null);
     setHistoryVisible(false);
     setConfirmDeleteId(null);
@@ -149,45 +133,20 @@ export default function CoachScreen() {
   const generateReply = async (conversation: CoachConversation, text: string) => {
     if (!profile || !preferences) throw new Error('Your profile is still loading.');
 
-    if (!aiConfigured) {
-      const reply = localCoachReply(text, { profile, preferences, plan, sessions, exercises });
-      const assistant: CoachMessage = {
-        id: newId('msg'),
-        conversationId: conversation.id,
-        userId: conversation.userId,
-        role: 'assistant',
-        content: reply,
-        createdAt: new Date().toISOString(),
-      };
-      await repository.addMessage(assistant);
-      setMessages((prev) => [...prev, assistant]);
-    } else {
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setStreaming('');
-      const full = await streamCoachReply({
-        conversationId: conversation.id,
-        message: text,
-        signal: controller.signal,
-        onDelta: (delta) => setStreaming((prev) => (prev ?? '') + delta),
-      });
-      if (controller.signal.aborted) return;
-      const content = full.trim();
-      if (!content) throw new Error('The coach returned an empty response. Please try again.');
-      const assistant: CoachMessage = {
-        id: newId('msg'),
-        conversationId: conversation.id,
-        userId: conversation.userId,
-        role: 'assistant',
-        content,
-        createdAt: new Date().toISOString(),
-      };
-      await repository.addMessage(assistant);
-      setMessages((prev) => [...prev, assistant]);
-    }
+    const reply = localCoachReply(text, { profile, preferences, plan, sessions, exercises });
+    const assistant: CoachMessage = {
+      id: newId('msg'),
+      conversationId: conversation.id,
+      userId: conversation.userId,
+      role: 'assistant',
+      content: reply,
+      createdAt: new Date().toISOString(),
+    };
+    await repository.addMessage(assistant);
+    setMessages((prev) => [...prev, assistant]);
 
     const updated: CoachConversation = { ...conversation, updatedAt: new Date().toISOString() };
-    await repository.updateConversation(updated).catch(() => {});
+    await repository.updateConversation(updated);
     setCurrent(updated);
     setConversations((prev) => [updated, ...prev.filter((item) => item.id !== updated.id)]);
   };
@@ -198,11 +157,9 @@ export default function CoachScreen() {
     if (!text) return;
 
     setError(null);
-    setNotice(null);
     setInput('');
     setLastUserText(text);
     setBusy(true);
-    setStreaming(aiConfigured ? '' : null);
 
     let conversation = current;
     try {
@@ -233,14 +190,8 @@ export default function CoachScreen() {
 
       await generateReply(conversation, text);
     } catch (err) {
-      if (abortRef.current?.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
-        setNotice('Response stopped.');
-      } else {
-        setError(err instanceof Error ? err.message : 'The coach could not respond. Please try again.');
-      }
+      setError(err instanceof Error ? err.message : 'The coach could not respond. Please try again.');
     } finally {
-      abortRef.current = null;
-      setStreaming(null);
       setBusy(false);
     }
   };
@@ -249,24 +200,13 @@ export default function CoachScreen() {
     if (!current || !lastUserText || busy) return;
     setError(null);
     setBusy(true);
-    setStreaming(aiConfigured ? '' : null);
     try {
       await generateReply(current, lastUserText);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The coach could not respond. Please try again.');
     } finally {
-      abortRef.current = null;
-      setStreaming(null);
       setBusy(false);
     }
-  };
-
-  const stop = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setStreaming(null);
-    setBusy(false);
-    setNotice('Response stopped.');
   };
 
   const deleteConversation = async (conversationId: string) => {
@@ -280,13 +220,9 @@ export default function CoachScreen() {
     }
   };
 
-  const statusLabel = previewMode
-    ? 'On-device preview coach'
-    : aiConfigured
-      ? 'Live AI coach · your plan and history'
-      : 'AI setup required';
+  const statusLabel = 'Guidance from your plan and history';
 
-  const showEmpty = !loadingMessages && messages.length === 0 && streaming === null;
+  const showEmpty = !loadingMessages && messages.length === 0;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -312,15 +248,6 @@ export default function CoachScreen() {
               <Plus size={18} color={colors.text} />
             </IconButton>
           </View>
-          {previewMode ? (
-            <View style={styles.previewRow}>
-              <Info size={12} color={colors.textTertiary} />
-              <Text variant="caption" color={colors.textTertiary} style={styles.flex}>
-                Answers use your saved plan and the exercise library on this device. Configure
-                Supabase + OpenAI for live AI coaching.
-              </Text>
-            </View>
-          ) : null}
         </View>
 
         <ScrollView
@@ -378,23 +305,6 @@ export default function CoachScreen() {
               {messages.map((message) => (
                 <MessageBubble key={message.id} message={message} />
               ))}
-              {streaming !== null ? (
-                <View style={[styles.row, styles.assistantRow]}>
-                  <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                    {streaming === '' ? <TypingDots /> : <RichText content={streaming} />}
-                    {streaming !== '' ? (
-                      <Text variant="caption" color={colors.accentText} style={styles.cursor}>
-                        ▍
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-              ) : null}
-              {notice ? (
-                <Text variant="caption" color={colors.textTertiary} align="center">
-                  {notice}
-                </Text>
-              ) : null}
             </>
           )}
         </ScrollView>
@@ -439,9 +349,9 @@ export default function CoachScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={busy ? 'Stop response' : 'Send message'}
-              disabled={!busy && !input.trim()}
-              onPress={() => (busy ? stop() : void send())}
+              accessibilityLabel="Send message"
+              disabled={busy || !input.trim()}
+              onPress={() => void send()}
               style={({ pressed }) => [
                 styles.send,
                 {
@@ -450,17 +360,15 @@ export default function CoachScreen() {
                 },
               ]}
             >
-              {busy && streaming === null ? (
+              {busy ? (
                 <ActivityIndicator size="small" color={colors.accentInk} />
-              ) : busy ? (
-                <Square size={14} color={colors.accentInk} fill={colors.accentInk} />
               ) : (
                 <Send size={17} color={input.trim() ? colors.accentInk : colors.textTertiary} />
               )}
             </Pressable>
           </View>
           <Text variant="caption" color={colors.textTertiary} align="center" style={styles.inputHint}>
-            {previewMode ? 'On-device preview · not a live AI model' : 'Coach may make mistakes — check your form safely.'}
+            {'Coach may make mistakes — check your form safely.'}
           </Text>
         </View>
       </KeyboardAvoidingView>
@@ -606,12 +514,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 6,
-    paddingRight: spacing.xl,
-  },
   messages: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.lg,
@@ -653,7 +555,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   userBubble: { borderBottomRightRadius: 7 },
-  cursor: { marginTop: -2 },
   composerWrap: {
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.lg,

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import { ArrowUpRight, Database, KeyRound, Server, Terminal } from 'lucide-react-native';
-import React from 'react';
+import { ArrowUpRight, CircleCheck, Database, KeyRound, Server, Terminal, Triangle } from 'lucide-react-native';
+import React, { useCallback, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
@@ -8,36 +8,55 @@ import { Card } from '@/components/ui/Card';
 import { Screen } from '@/components/ui/Screen';
 import { Text } from '@/components/ui/Text';
 import { Wordmark } from '@/components/ui/Brand';
+import { checkSupabaseConnection, type CheckResult } from '@/lib/connectionCheck';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radii, spacing } from '@/theme/tokens';
 
 const steps = [
   {
     icon: Database,
-    title: 'Create a Supabase project',
-    body: 'Create a project, then open the SQL editor or use the Supabase CLI with the migrations in /supabase/migrations.',
+    title: 'Create the Supabase project',
+    body: 'Every account, plan, and workout is stored in Supabase. Create a project, then open Project Settings → API for the URL and anon key.',
   },
   {
     icon: Server,
-    title: 'Deploy the AI functions',
-    body: 'Deploy coach-chat, coach-plan, and delete-account. Set OPENAI_API_KEY as a function secret — never in the app.',
+    title: 'Apply the database schema',
+    body: 'Run the SQL in /supabase/migrations in order from the Supabase SQL editor, or use the Supabase CLI to push them. Deploy the delete-account function too.',
   },
   {
     icon: KeyRound,
-    title: 'Add the public keys',
-    body: 'Put your project URL and anon key in .env. The service-role key is never used by the app.',
+    title: 'Add the client credentials',
+    body: 'Put the project URL and anon key in .env. The anon key is safe in the client; never ship a service-role key.',
   },
 ];
 
 const envSnippet = `EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJhbGci...
-
-# Optional, after Supabase is configured:
-# supabase secrets set OPENAI_API_KEY=sk-...`;
+EXPO_PUBLIC_SUPABASE_ANON_KEY=eyJhbGci...`;
 
 export default function SetupScreen() {
   const { colors } = useTheme();
   const router = useRouter();
+  const [checking, setChecking] = useState(false);
+  const [result, setResult] = useState<CheckResult | null>(null);
+
+  const runCheck = useCallback(async () => {
+    if (checking) return;
+    setChecking(true);
+    setResult(null);
+    try {
+      const next = await checkSupabaseConnection();
+      setResult(next);
+      if (next.state === 'ok') {
+        setTimeout(() => router.replace('/'), 900);
+      }
+    } finally {
+      setChecking(false);
+    }
+  }, [checking, router]);
+
+  const isOk = result?.state === 'ok';
+  const ResultIcon = isOk ? CircleCheck : Triangle;
+  const resultColor = isOk ? colors.success : colors.danger;
 
   return (
     <Screen scroll bottomInset={spacing.xxxl}>
@@ -51,10 +70,10 @@ export default function SetupScreen() {
             Setup required
           </Text>
         </View>
-        <Text variant="display">Connect Forma to your backend.</Text>
+        <Text variant="display">Connect Forma to your database.</Text>
         <Text variant="body" color={colors.textSecondary}>
-          The interface is ready, but accounts, saved plans, and the AI coach need a Supabase project and an OpenAI
-          key on the server. Nothing is faked while you connect them.
+          Accounts, saved plans, and workout history live in your Supabase project. Finish the
+          configuration below, then run the check.
         </Text>
       </View>
 
@@ -91,8 +110,27 @@ export default function SetupScreen() {
         </Text>
       </View>
 
+      {result ? (
+        <Card style={[styles.result, { borderColor: resultColor }]}>
+          <View style={styles.resultHead}>
+            <ResultIcon size={18} color={resultColor} />
+            <Text variant="subheading" color={resultColor}>
+              {result.title}
+            </Text>
+          </View>
+          <Text variant="caption" style={{ marginTop: spacing.xs }}>
+            {result.detail}
+          </Text>
+        </Card>
+      ) : null}
+
       <View style={styles.actions}>
-        <Button label="Check configuration again" onPress={() => router.replace('/')} fullWidth />
+        <Button
+          label={checking ? 'Checking…' : 'Check configuration again'}
+          onPress={runCheck}
+          loading={checking}
+          fullWidth
+        />
         <Button
           label="Open Supabase dashboard"
           variant="outline"
@@ -101,16 +139,6 @@ export default function SetupScreen() {
           fullWidth
         />
       </View>
-
-      <Card variant="raised" style={styles.previewHint}>
-        <Text variant="subheading" color={colors.textSecondary}>
-          Local UI preview
-        </Text>
-        <Text variant="caption" style={{ marginTop: 4 }}>
-          For development only, set EXPO_PUBLIC_DEV_PREVIEW=1 to explore the app with on-device storage. It is disabled
-          in production builds and never pretends to be a backend.
-        </Text>
-      </Card>
     </Screen>
   );
 }
@@ -146,6 +174,7 @@ const styles = StyleSheet.create({
   },
   codeIcon: { marginTop: 2 },
   codeText: { fontFamily: 'Inter_400Regular', fontSize: 11.5, lineHeight: 18, flex: 1 },
+  result: { gap: spacing.xs, borderWidth: 1 },
+  resultHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   actions: { gap: spacing.sm, marginTop: spacing.xs },
-  previewHint: { marginTop: spacing.xs },
 });

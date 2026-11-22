@@ -237,14 +237,12 @@ export function localCoachReply(message: string, context: LocalCoachContext): st
   }
 
   return [
-    'I can help with the practical side of your training. In this preview I answer from your plan and the exercise library rather than a live AI model.',
+    'I can help with the practical side of your training. Ask me about your plan, exercise form, exercise swaps, or how to adjust today\'s session.',
     '',
     'Try asking:',
     ...(exercises.slice(0, 3).map((exercise) => `• "How do I do a ${exercise.name}?"`)),
     '• "What is today\'s workout?"',
     '• "What can I swap for goblet squats?"',
     '• "I only have 15 minutes today"',
-    '',
-    'With Supabase and OpenAI configured, the coach answers open-ended questions too.',
   ].join('\n');
 }

@@ -54,7 +54,6 @@ import {
   WEEKDAY_LABEL,
 } from '@/data/types';
 import { formatTimeOfDay } from '@/lib/date';
-import { isPreviewMode } from '@/data';
 import {
   notificationsSupported,
   requestPermission,
@@ -822,9 +821,7 @@ function PlanReady({ result }: { result: FinishResult }) {
         </Card>
 
         <Text variant="caption" color={colors.textTertiary} align="center">
-          {isPreviewMode
-            ? 'Preview build: everything is stored on this device. Connect Supabase to sync and enable the live AI coach.'
-            : 'Generated on-device from your answers. Open Workouts to regenerate with the AI coach whenever you like.'}
+          Your plan is saved to your account. Regenerate it from Workouts whenever your training changes.
         </Text>
 
         <Button label="Open my dashboard" onPress={() => router.replace('/(tabs)')} fullWidth />

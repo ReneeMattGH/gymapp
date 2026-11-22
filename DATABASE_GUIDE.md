@@ -1,129 +1,162 @@
 # Database & Backend Setup Guide for Forma
 
-This guide explains how the database layer in **Forma** is designed, how to configure your environment, and how to run the app depending on your workflow.
+Forma currently ships in **local mode**: everything is stored in a SQLite
+database on the device (`forma.db` via `expo-sqlite`). No backend credentials,
+network access or Supabase project is required to start the app.
+
+Supabase is still the intended production backend. `SupabaseRepository` and the
+migration files in `supabase/migrations/` are kept in the tree so the switch back
+is a one-line change in `src/data/index.ts`.
 
 ---
 
-## Architecture Overview
-
-The app's data layer uses a clean Repository pattern defined by `GymRepository` in `src/data/repository.ts`. This abstracts database operations away from the UI components.
-
-Forma supports three storage backends switchable via `.env`:
+## Architecture (local mode)
 
 ```
-┌────────────────────────────────────────────────────────┐
-│                   Forma React Native App               │
-│               (UI Screens, State, Navigation)          │
-└───────────────────────────┬────────────────────────────┘
-                            │
-               ┌────────────┴────────────┐
-               │  GymRepository Router   │
-               └────────────┬────────────┘
-         ┌──────────────────┼──────────────────┐
-         ▼                  ▼                  ▼
-┌─────────────────┐┌─────────────────┐┌─────────────────┐
-│ Preview Mode    ││ CeeBase (Custom)││ Supabase (Cloud)│
-│ (AsyncStorage)  ││ (C++ Engine)    ││ (PostgreSQL)    │
-│ Zero setup      ││ High-performance││ Optional        │
-└─────────────────┘└─────────────────┘└─────────────────┘
+Forma screens → AppProvider → GymRepository interface → LocalRepository → SQLite
 ```
 
-1. **Offline Preview Mode (`PreviewRepository`)**: Built-in on-device storage (`AsyncStorage`). Requires **no servers, no background processes, no extra software**.
-2. **CeeBase (`CeeBaseRepository`)**: Custom high-performance C++20 relational database engine with B+ Tree indexing, WAL durability, and a lightweight REST API bridge (`/api/v1/query`).
-3. **Supabase (`SupabaseRepository`)**: Optional cloud-hosted PostgreSQL backend.
+- `src/data/repository.ts` defines `GymRepository`. Screens never see SQL.
+- `src/database/schema.ts` holds versioned migrations tracked by `PRAGMA user_version`.
+- `src/database/database.ts` owns the single connection: WAL, `PRAGMA foreign_keys = ON`,
+  migrations, exercise seeding, and local-profile bootstrap.
+- `src/data/LocalRepository.ts` implements every entity area over that connection.
+- There is no sign-in. A single local profile exists per install; `signIn`/`signOut`
+  throw explicit "local profile" errors instead of pretending to authenticate.
+
+## Local ↔ remote mapping
+
+Column names deliberately mirror `supabase/migrations` so `SupabaseRepository`
+can reuse the same row mappers.
+
+| Local SQLite | Supabase | Notes |
+| --- | --- | --- |
+| `profiles` | `profiles` | local `id` is `local_<uuid>`; remote uses `auth.uid()` |
+| `user_preferences` | `user_preferences` | arrays stored as JSON TEXT locally |
+| `exercise_library` | `exercise_library` | same 60-row seed, `INSERT OR IGNORE` |
+| `workout_plans` | `workout_plans` | one active plan per user (partial unique index) |
+| `workout_days`, `workout_exercises` | same | cascade from plan/day |
+| `workout_sessions`, `completed_sets` | same | sets cascade from session |
+| `progress_records` | `progress_records` | user-entered measurements only |
+| `reminder_settings` | `reminder_settings` | asyncstorage/native scheduling stays on device |
+| `coach_conversations`, `coach_messages` | same | restored by migration `0009` |
+| `app_settings` | — | local only: `active_profile_id` |
+
+Identifiers are UUIDs (`local_`-prefixed locally), so rows can be copied to a
+remote project once a user is mapped to an `auth.users` account.
+
+## Switching back to Supabase
+
+1. Configure `EXPO_PUBLIC_SUPABASE_URL` / `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+2. Apply migrations `0001`, `0002`, `0003`, `0009` (the others target removed features).
+3. In `src/data/index.ts` return `new SupabaseRepository()` and restore the real
+   `setupRequired` flag from `src/lib/env.ts`.
+
+The rest of this guide describes that Supabase setup.
 
 ---
 
-## Mode 1: Offline Preview Mode (Recommended for Frontend & UI Work)
+## Supabase setup
 
-If you are working on UI screens, animations, workout flows, or features and don't need a live database server running:
+The previous Supabase-only behaviour: `SupabaseRepository`
+(`src/data/SupabaseRepository.ts`) was the only implementation.
 
-### Step 1: Create your `.env` file
-Copy `.env.example` or create a `.env` in the root folder:
+```
+Forma screens → AppProvider → SupabaseRepository → Supabase (Postgres + Auth + RLS)
+                                                    └─ Edge Function: delete-account
+```
+
+- **Auth**: Supabase email/password, sessions persisted in AsyncStorage
+  (PKCE, auto-refresh). Sign-up returns `needsEmailConfirmation` when the project
+  requires email confirmation.
+- **RLS**: every table scopes rows to `auth.uid()`. Only the anon key ships in the
+  app.
+- **Account deletion**: runs through the `delete-account` Edge Function, which
+  uses the service-role key server-side.
+
+---
+
+## Setup
+
+### 1. Create a project
+
+Create a project at https://supabase.com/dashboard. From **Project Settings →
+API** copy:
+
+- **Project URL** → `EXPO_PUBLIC_SUPABASE_URL`
+- **anon / publishable key** → `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+
+### 2. Apply migrations
+
+Apply `supabase/migrations/*.sql` in filename order (0001 → 0009). Either paste
+them into the SQL editor, or use the CLI:
+
+```bash
+npx supabase login
+npx supabase link --project-ref <your-project-ref>
+npx supabase db push
+```
+
+What each file sets up:
+
+| File | Purpose |
+| --- | --- |
+| `0001_forma_schema.sql` | Profiles, preferences, exercise library, plans, sessions, sets, reminders, progress, signup trigger |
+| `0002_forma_rls.sql` | Row Level Security and grants |
+| `0003_seed_exercises.sql` | 60-exercise catalog (ids match `src/data/exercises.json`) |
+| `0004` / `0005` | Historical AI tables — archived and dropped by `0008` |
+| `0006_form_analysis.sql` | Form-analysis sessions (native client) |
+| `0007_community.sql` | Community tables, RPCs, storage, Realtime (native client) |
+| `0008_remove_ai_coach.sql` | Archives legacy coach rows, drops AI tables |
+| `0009_restore_coach_history.sql` | Restores `coach_conversations` / `coach_messages` for the Expo coach screen, with RLS |
+
+### 3. Deploy the Edge Function
+
+```bash
+npx supabase functions deploy delete-account
+```
+
+The runtime injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
+`SUPABASE_SERVICE_ROLE_KEY`. No other secrets are required — there is no AI
+provider in this build.
+
+### 4. Configure `.env`
 
 ```env
-EXPO_PUBLIC_DATABASE_BACKEND=preview
-EXPO_PUBLIC_DEV_PREVIEW=1
+EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 ```
 
-### Step 2: Install dependencies & run
-```bash
-npm install
-npm run web       # Launch in browser
-# or
-npm start         # Launch Expo dev server (iOS / Android / Web)
-```
-
-**What works in Preview Mode:**
-- Athlete onboarding and profile editing
-- Plan generation (using the deterministic on-device sports science engine)
-- Active workout sessions and set logging
-- Bodyweight tracking and progress history
-- Local coach assistance
+Restart the dev server after editing: `npx expo start -c`.
 
 ---
 
-## Mode 2: Connecting to a Shared CeeBase Instance
+## Email confirmation and password reset
 
-If your teammate is hosting CeeBase (e.g., via ngrok, Cloudflare Tunnel, or a shared server) and you want to test against the same live database:
-
-### Configure `.env`
-```env
-EXPO_PUBLIC_DATABASE_BACKEND=ceebase
-EXPO_PUBLIC_CEEBASE_URL=https://<your-teammates-ngrok-or-server-url>
-EXPO_PUBLIC_DEV_PREVIEW=0
-```
-
-Run `npm run web` or `npm start`. All data will sync to the shared CeeBase engine in real time.
+- If **Confirm email** is enabled in Auth settings (default), `signUp` returns
+  `needsEmailConfirmation` and the app asks the athlete to confirm before
+  signing in.
+- Password reset emails are sent by Supabase Auth and deep-link back to
+  `/update-password`.
 
 ---
 
-## Mode 3: Running CeeBase Locally
+## Useful commands
 
-If you want to run the CeeBase C++ database engine on your own machine:
-
-### 1. Clone CeeBase
 ```bash
-git clone https://github.com/MackenzieCampbelAndross/CeeBase.git
-```
-
-### 2. Start the REST Server
-```bash
-cd CeeBase
-python tools/studio/server.py ceebase.cbdb --port 8080 --host 0.0.0.0
-```
-
-### 3. Configure `.env` in Forma
-```env
-EXPO_PUBLIC_DATABASE_BACKEND=ceebase
-EXPO_PUBLIC_CEEBASE_URL=http://127.0.0.1:8080
-EXPO_PUBLIC_DEV_PREVIEW=0
+npm run typecheck     # tsc --noEmit
+npm run lint          # expo lint
+npm run web           # Expo web (http://localhost:8081)
 ```
 
 ---
 
-## Database Schema (CeeBase Tables)
+## Troubleshooting
 
-When running on CeeBase, tables are automatically bootstrapped on first launch:
-
-| Table | Purpose |
-| :--- | :--- |
-| `cb_users` | Account credentials (`id`, `email`, `password`, `name`, `created_at`) |
-| `cb_profiles` | Athlete profiles (`name`, `age`, `experience`, `environment`, `goals`) |
-| `cb_preferences` | Workout schedule, target session duration, available equipment, units |
-| `cb_plans` | Multi-day workout splits and exercise configurations |
-| `cb_sessions` | Completed and in-progress workouts with logged set metrics |
-| `cb_progress` | Athlete weigh-in timeline and bodyweight logs |
-| `cb_reminders` | Notification settings |
-| `cb_conversations` & `cb_messages` | Coach conversation history |
-
----
-
-## Useful Commands
-
-```bash
-npm run typecheck         # Verify TypeScript types (tsc --noEmit)
-npm run lint              # Run Expo / ESLint checks
-node scripts/bootstrap-db.mjs       # Verify / bootstrap CeeBase tables
-node scripts/verify-full-flow.mjs   # Run end-to-end database integration test
-```
+| Symptom | Cause |
+| --- | --- |
+| Setup screen instead of sign-in | `.env` missing the URL or anon key (restart with `npx expo start -c`) |
+| `Invalid login credentials` | Wrong password, or email not confirmed |
+| `new row violates row-level security policy` | Migrations 0002/0009 not applied |
+| Empty exercise list | `0003_seed_exercises.sql` not applied |
+| `Failed to send a request to the Edge Function` | `delete-account` not deployed |

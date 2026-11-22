@@ -290,7 +290,28 @@ xcrun simctl uninstall <device-udid> forma.coach
 
 ## Verification status
 
-Last verified in this repository (2026-11-18):
+Legacy Expo prototype (`src/`), local SQLite mode (2026-11-22):
+
+- The data layer runs on `expo-sqlite` (`src/database/`, `src/data/LocalRepository.ts`)
+  behind the same `GymRepository` interface. Startup no longer requires Supabase
+  credentials and the Setup required screen is unreachable (`setupRequired = false`).
+- `SupabaseRepository` and `src/lib/supabase.ts` remain in the tree but are not
+  instantiated; switching back is one line in `src/data/index.ts`.
+- Verified in the iPhone 17 Pro Simulator (Expo Go): database created with
+  `user_version = 1`, 13 tables, 60 seeded exercises, one local profile; onboarding
+  reads the profile from SQLite; Home, Workouts, Progress, Profile and the exercise
+  library render from local rows with honest zero states; relaunch keeps all rows
+  and does not re-seed.
+- Repository writes (profile, preferences, plan + days + exercises, session +
+  completed sets, progress, reminders, coach conversation/messages), foreign-key
+  enforcement and transaction rollback were exercised against a real SQLite engine.
+- `npm run typecheck` and `npm run lint` pass. Completing onboarding by tapping
+  through the seven steps could not be driven from the CLI, so the on-device run
+  started from a profile whose onboarding flag was set directly in the database.
+- Live Supabase verification is still pending; see `DATABASE_GUIDE.md` for what
+  changes when a project is wired back in.
+
+Native client, last verified in this repository (2026-11-18):
 
 - `FormaTests`: 147 executed, 4 skipped (`LiveBackendTests`), 0 failures. That
   includes 36 widget tests (snapshot encode/decode, schema and corruption

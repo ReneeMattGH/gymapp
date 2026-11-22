@@ -27,7 +27,6 @@ import { Screen } from '@/components/ui/Screen';
 import { Sheet } from '@/components/ui/Sheet';
 import { Text } from '@/components/ui/Text';
 import { EQUIPMENT_LABEL, GOAL_LABEL } from '@/data/types';
-import { aiConfigured } from '@/lib/ai';
 import { cancelAllReminders, reminderSummary } from '@/lib/notifications';
 import { useApp } from '@/state/AppProvider';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -42,11 +41,11 @@ export default function ProfileScreen() {
     preferences,
     plan,
     reminders,
-    previewMode,
     saveReminders,
     signOut,
     deleteAccount,
     dataError,
+    localMode,
   } = useApp();
 
   const [signOutOpen, setSignOutOpen] = useState(false);
@@ -93,7 +92,7 @@ export default function ProfileScreen() {
       await cancelAllReminders();
       await deleteAccount();
       setDeleteOpen(false);
-      router.replace('/(auth)/welcome');
+      router.replace(localMode ? '/' : '/(auth)/welcome');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not delete your account.');
     } finally {
@@ -139,9 +138,6 @@ export default function ProfileScreen() {
               </View>
             ) : null}
             <View style={styles.badgeRow}>
-              {previewMode ? <Badge label="Preview data" tone="warning" /> : null}
-              {!previewMode && !aiConfigured ? <Badge label="AI setup required" tone="warning" /> : null}
-              {!previewMode && aiConfigured ? <Badge label="AI connected" tone="accent" /> : null}
               {memberSince ? <Badge label={`Since ${memberSince}`} /> : null}
             </View>
           </View>
@@ -174,7 +170,7 @@ export default function ProfileScreen() {
               <Text variant="caption" style={{ marginTop: 3 }}>
                 {plan
                   ? `${plan.daysPerWeek} days/week · ${plan.sessionMinutes} min · ${
-                      plan.source === 'ai' ? 'AI generated' : 'On-device'
+                      plan.source === 'ai' ? 'AI generated' : 'Forma plan'
                     }`
                   : 'Generate a plan from your preferences.'}
               </Text>
@@ -216,8 +212,8 @@ export default function ProfileScreen() {
           <SettingsRow
             last
             icon={<Sparkles size={17} color={colors.accentText} />}
-            title="AI coach"
-            subtitle={previewMode ? 'On-device preview replies' : aiConfigured ? 'Streaming replies enabled' : 'Add OpenAI key in Supabase'}
+            title="Coach"
+            subtitle="Guidance from your training data"
             onPress={() => router.push('/(tabs)/coach')}
           />
         </Card>
@@ -267,9 +263,9 @@ export default function ProfileScreen() {
         </View>
         <Card>
           <Text variant="caption" color={colors.textSecondary} style={styles.privacyText}>
-            {previewMode
-              ? 'Preview mode stores everything in this browser or device only. Nothing is sent to Supabase or an AI provider. This build must not be used for real training records.'
-              : 'Your profile, plan, workouts, check-ins, and coach messages are stored in your own Supabase account with row-level security. The AI coach sends your message plus your training context to the configured provider so it can reply. API keys stay server-side in Supabase Edge Functions.'}
+            {localMode
+              ? 'Your profile, plan, workouts, check-ins, and coach messages are stored in a local database on this device. Nothing is uploaded to a server.'
+              : 'Your profile, plan, workouts, check-ins, and coach messages are stored in your Forma account in the configured database. The coach works from your own training data; if a hosted AI provider is enabled, the message plus your training context is sent to it so it can reply, and API keys stay server-side.'}
           </Text>
           <Divider style={{ marginVertical: spacing.md }} />
           <Text variant="caption" color={colors.textSecondary}>
@@ -280,16 +276,19 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.section}>
-        <Text variant="heading">Account</Text>
-        {previewMode ? (
-          <Card>
-            <Text variant="caption" color={colors.textSecondary}>
-              Preview mode has no real account. Sign-out and account deletion become available when Supabase is
-              configured. Preview data stays on this device and can be cleared with your browser or app storage.
-            </Text>
-          </Card>
-        ) : (
-          <Card padded={false}>
+        <Text variant="heading">{localMode ? 'Local profile' : 'Account'}</Text>
+        <Card padded={false}>
+          {localMode ? (
+            <View style={[styles.accountRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+              <ShieldCheck size={17} color={colors.accentText} />
+              <View style={styles.flex}>
+                <Text variant="bodyStrong">Stored on this device</Text>
+                <Text variant="caption" style={{ marginTop: 2 }}>
+                  No account or sign-in. Your training data lives in the app&apos;s local database until you delete it.
+                </Text>
+              </View>
+            </View>
+          ) : (
             <Pressable
               accessibilityRole="button"
               onPress={() => {
@@ -303,30 +302,30 @@ export default function ProfileScreen() {
                 Sign out
               </Text>
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setError(null);
-                setDeleteConfirm('');
-                setDeleteOpen(true);
-              }}
-              style={({ pressed }) => [
-                styles.accountRow,
-                { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 },
-              ]}
-            >
-              <Trash2 size={17} color={colors.danger} />
-              <View style={styles.flex}>
-                <Text variant="bodyStrong" color={colors.danger}>
-                  Delete account
-                </Text>
-                <Text variant="caption" style={{ marginTop: 2 }}>
-                  Permanently removes your profile, plans, sessions, and coach history.
-                </Text>
-              </View>
-            </Pressable>
-          </Card>
-        )}
+          )}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setError(null);
+              setDeleteConfirm('');
+              setDeleteOpen(true);
+            }}
+            style={({ pressed }) => [
+              styles.accountRow,
+              { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Trash2 size={17} color={colors.danger} />
+            <View style={styles.flex}>
+              <Text variant="bodyStrong" color={colors.danger}>
+                Delete account
+              </Text>
+              <Text variant="caption" style={{ marginTop: 2 }}>
+                Permanently removes your profile, plans, sessions, and coach history.
+              </Text>
+            </View>
+          </Pressable>
+        </Card>
       </View>
 
       <Text variant="caption" color={colors.textTertiary} style={styles.footerNote}>

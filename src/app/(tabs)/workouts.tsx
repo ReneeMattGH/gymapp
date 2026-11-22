@@ -136,7 +136,7 @@ export default function WorkoutsScreen() {
               />
               <View style={styles.planBody}>
                 <View style={styles.planTop}>
-                  <Badge label={plan.source === 'ai' ? 'AI generated' : 'On-device plan'} tone="accent" />
+                  <Badge label={plan.source === 'ai' ? 'AI generated' : 'Forma plan'} tone="accent" />
                   <Text variant="caption">{GOAL_LABEL[plan.goal]}</Text>
                 </View>
                 <Text variant="heading">{plan.name}</Text>

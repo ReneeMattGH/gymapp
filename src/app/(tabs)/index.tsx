@@ -93,7 +93,7 @@ const QUICK_ACTIONS = [
 export default function HomeScreen() {
   const { colors } = useTheme();
   const router = useRouter();
-  const { profile, preferences, plan, sessions, previewMode } = useApp();
+  const { profile, preferences, plan, sessions } = useApp();
   const { active, elapsedSeconds, startWorkout } = useWorkout();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +151,6 @@ export default function HomeScreen() {
         <View style={styles.topRow}>
           <Wordmark compact />
           <View style={styles.topActions}>
-            {previewMode ? <Badge label="Preview" tone="accent" /> : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Open profile"

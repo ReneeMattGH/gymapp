@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Bot, Info, Sparkles, Wand2, X } from 'lucide-react-native';
+import { Info, Wand2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,8 +20,7 @@ import {
   type Preferences,
   type Profile,
 } from '@/data/types';
-import { aiConfigured, requestAiPlan } from '@/lib/ai';
-import { generateLocalPlan, planFromAiPayload } from '@/lib/plan';
+import { generateLocalPlan } from '@/lib/plan';
 import { useApp } from '@/state/AppProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { layout, radii, spacing } from '@/theme/tokens';
@@ -55,7 +54,7 @@ function GeneratePlanContent() {
   const [equipment, setEquipment] = useState<Equipment[]>(
     preferences?.equipment.length ? preferences.equipment : ['bodyweight'],
   );
-  const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const canGenerate = days.length > 0 && equipment.length > 0 && !busy;
@@ -77,10 +76,10 @@ function GeneratePlanContent() {
     );
   };
 
-  const generate = async (mode: 'ai' | 'local') => {
+  const generate = async () => {
     if (!user || !profile || !preferences || !canGenerate) return;
     setError(null);
-    setBusy(mode);
+    setBusy(true);
 
     const nextProfile: Profile = { ...profile, experience, goals: [goal] };
     const nextPreferences: Preferences = {
@@ -91,35 +90,16 @@ function GeneratePlanContent() {
     };
 
     try {
-      if (mode === 'ai') {
-        // The Edge Function reads the saved profile and preferences, so persist the
-        // chosen options before asking the coach to generate.
-        await saveProfile(nextProfile);
-        await savePreferences(nextPreferences);
-        const payload = await requestAiPlan();
-        const built = planFromAiPayload(payload, {
-          userId: user.id,
-          profile: nextProfile,
-          preferences: nextPreferences,
-        });
-        if (!built) {
-          throw new Error(
-            'The AI plan did not pass validation. Try again, or generate the on-device plan below.',
-          );
-        }
-        await savePlan(built);
-      } else {
-        const built = generateLocalPlan({ userId: user.id, profile: nextProfile, preferences: nextPreferences });
-        await savePreferences(nextPreferences);
-        await saveProfile(nextProfile);
-        await savePlan(built);
-      }
+      const built = generateLocalPlan({ userId: user.id, profile: nextProfile, preferences: nextPreferences });
+      await savePreferences(nextPreferences);
+      await saveProfile(nextProfile);
+      await savePlan(built);
       if (router.canGoBack()) router.back();
       else router.replace('/(tabs)/workouts');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not generate the plan.');
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
 
@@ -218,40 +198,21 @@ function GeneratePlanContent() {
 
         {error ? <InlineError message={error} /> : null}
 
-        {aiConfigured ? (
-          <View style={[styles.aiNote, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
-            <Sparkles size={16} color={colors.accentText} />
-            <Text variant="caption" color={colors.textSecondary} style={styles.flex}>
-              The AI coach will design the week around these settings, using safe, conservative
-              volume for your experience level.
-            </Text>
-          </View>
-        ) : (
-          <View style={[styles.aiNote, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Info size={16} color={colors.textTertiary} />
-            <Text variant="caption" color={colors.textSecondary} style={styles.flex}>
-              Live AI plan generation needs Supabase and OpenAI configured. Until then, the
-              on-device generator builds a complete plan from the same exercise library.
-            </Text>
-          </View>
-        )}
+        <View style={[styles.note, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Info size={16} color={colors.textTertiary} />
+          <Text variant="caption" color={colors.textSecondary} style={styles.flex}>
+            The builder uses the exercise library, your equipment, and conservative volume for your
+            experience level. The plan is saved to your account and replaces the current one.
+          </Text>
+        </View>
 
         <View style={styles.actions}>
           <Button
-            label={aiConfigured ? 'Generate with AI coach' : 'AI coach not connected'}
-            icon={<Bot size={17} color={aiConfigured ? colors.accentInk : colors.textTertiary} />}
-            disabled={!aiConfigured || !canGenerate}
-            loading={busy === 'ai'}
-            onPress={() => generate('ai')}
-            fullWidth
-          />
-          <Button
-            label="Generate on this device"
-            variant="secondary"
-            icon={<Wand2 size={17} color={colors.text} />}
+            label="Generate my plan"
+            icon={<Wand2 size={17} color={colors.accentInk} />}
             disabled={!canGenerate}
-            loading={busy === 'local'}
-            onPress={() => generate('local')}
+            loading={busy}
+            onPress={() => void generate()}
             fullWidth
           />
           <Text variant="caption" color={colors.textTertiary} align="center" style={styles.disclaimer}>
@@ -309,7 +270,7 @@ const styles = StyleSheet.create({
   section: { gap: spacing.sm },
   sectionHeader: { gap: 2 },
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  aiNote: {
+  note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: spacing.sm,

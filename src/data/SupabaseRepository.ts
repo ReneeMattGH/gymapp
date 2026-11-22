@@ -1,6 +1,5 @@
 import * as Linking from 'expo-linking';
 
-import exercisesJson from './exercises.json';
 import type { AuthResult, GymRepository, RepositoryKind } from './repository';
 import type {
   AppUser,
@@ -25,8 +24,6 @@ import type {
   WorkoutSession,
 } from './types';
 import { requireSupabase } from '@/lib/supabase';
-
-const FALLBACK_EXERCISES = exercisesJson as Exercise[];
 
 type Row = Record<string, any>;
 
@@ -203,12 +200,14 @@ export class SupabaseRepository implements GymRepository {
   kind: RepositoryKind = 'supabase';
   backendConfigured = true;
 
-  private client = requireSupabase();
+  private get client() {
+    return requireSupabase();
+  }
 
   async getExercises(): Promise<Exercise[]> {
     const { data, error } = await this.client.from('exercise_library').select('*').order('name');
-    if (error || !data || data.length === 0) return FALLBACK_EXERCISES;
-    return (data as Row[]).map(mapExercise);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as Row[]).map(mapExercise);
   }
 
   async getCurrentUser(): Promise<AppUser | null> {
@@ -319,12 +318,9 @@ export class SupabaseRepository implements GymRepository {
   }
 
   async savePlan(plan: WorkoutPlan): Promise<void> {
-    await this.client
-      .from('workout_plans')
-      .update({ status: 'archived' })
-      .eq('user_id', plan.userId)
-      .eq('status', 'active');
-
+    // Insert the replacement as a draft first. The previous plan stays active
+    // until every row is written, so a failure never leaves the athlete without
+    // an active plan.
     const { error: planError } = await this.client.from('workout_plans').insert({
       id: plan.id,
       user_id: plan.userId,
@@ -335,7 +331,7 @@ export class SupabaseRepository implements GymRepository {
       session_minutes: plan.sessionMinutes,
       equipment: plan.equipment,
       generated_by: plan.source === 'ai' ? 'ai' : 'on-device',
-      status: 'active',
+      status: 'archived',
     });
     if (planError) throw new Error(planError.message);
 
@@ -383,6 +379,22 @@ export class SupabaseRepository implements GymRepository {
         throw new Error(exercisesError.message);
       }
     }
+
+    const { error: archiveError } = await this.client
+      .from('workout_plans')
+      .update({ status: 'archived' })
+      .eq('user_id', plan.userId)
+      .eq('status', 'active');
+    if (archiveError) {
+      await this.client.from('workout_plans').delete().eq('id', plan.id);
+      throw new Error(archiveError.message);
+    }
+
+    const { error: activateError } = await this.client
+      .from('workout_plans')
+      .update({ status: 'active' })
+      .eq('id', plan.id);
+    if (activateError) throw new Error(activateError.message);
   }
 
   async getSessions(userId: string): Promise<WorkoutSession[]> {
@@ -421,9 +433,10 @@ export class SupabaseRepository implements GymRepository {
     });
     if (error) throw new Error(error.message);
 
-    await this.client.from('completed_sets').delete().eq('session_id', session.id);
+    // Upsert the current sets before deleting stale ones so a failed write can
+    // never wipe a session's logged history.
     if (session.sets.length > 0) {
-      const { error: setsError } = await this.client.from('completed_sets').insert(
+      const { error: setsError } = await this.client.from('completed_sets').upsert(
         session.sets.map((set) => ({
           id: set.id,
           session_id: session.id,
@@ -435,9 +448,16 @@ export class SupabaseRepository implements GymRepository {
           weight_kg: set.weightKg,
           completed_at: set.completedAt,
         })),
+        { onConflict: 'id' },
       );
       if (setsError) throw new Error(setsError.message);
     }
+
+    const keepIds = session.sets.map((set) => set.id);
+    let stale = this.client.from('completed_sets').delete().eq('session_id', session.id);
+    if (keepIds.length > 0) stale = stale.not('id', 'in', `(${keepIds.join(',')})`);
+    const { error: staleError } = await stale;
+    if (staleError) throw new Error(staleError.message);
   }
 
   async getReminderSettings(userId: string): Promise<ReminderSettings | null> {
