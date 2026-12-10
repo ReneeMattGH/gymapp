@@ -15,44 +15,70 @@ final class FormaFlowTests: XCTestCase {
         app.launch()
     }
 
-    func testLocalProfileOnboardingWorkoutAndTabs() throws {
-        let nameField = app.textFields["What should we call you?"]
-        XCTAssertTrue(nameField.waitForExistence(timeout: 25), "Onboarding did not appear on a fresh install")
-        snap("01-onboarding-about")
-        nameField.tap()
-        nameField.typeText("Matt")
+    func testEmailOtpRegistrationWithDeliveredCode() throws {
+        completeOnboardingIfNeeded()
 
-        tapButton("Continue")
-        settle()
-        snap("03-onboarding-experience")
-        tapButton("Continue")
-        settle()
-        snap("04-onboarding-direction")
-        tapButton("Continue")
-        settle()
-        snap("05-onboarding-schedule")
-        tapButton("Continue")
-        settle()
-        snap("06-onboarding-equipment")
-        tapButton("Continue")
-        settle()
-        snap("07-onboarding-preferences")
-        // Signed-in accounts see an extra Community step before the review.
-        advanceOnboardingIfNeeded()
-        snap("08-onboarding-community")
-        advanceOnboardingIfNeeded()
-        snap("09-onboarding-review")
+        app.tabBars.buttons["Profile"].tap()
+        openAccountSignedOut()
 
-        tapButton("Build my plan", timeout: 10)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allowNotifications = springboard.buttons["Allow"]
-        if allowNotifications.waitForExistence(timeout: 10) {
-            allowNotifications.tap()
+        guard backendIsReachable() else {
+            throw XCTSkip("No backend answered at localhost:8787; the registration flow was not exercised.")
         }
-        let enter = app.buttons["Enter Forma"]
-        XCTAssertTrue(enter.waitForExistence(timeout: 30), "Plan was not generated")
-        snap("09-plan-ready")
-        enter.tap()
+
+        let suffix = String(UUID().uuidString.prefix(8)).lowercased()
+        let email = "otp-uitest-\(suffix)@example.com"
+        let password = "forma-uitest-\(suffix)"
+
+        app.buttons["Create account"].firstMatch.tap()
+        let nameField = app.textFields["How members see you"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        nameField.typeText("OTP Tester")
+        let emailField = app.textFields["you@example.com"]
+        emailField.tap()
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["At least 10 characters"]
+        enterPassword(password, into: passwordField)
+        let submit = app.buttons.matching(NSPredicate(format: "label == %@", "Create account")).allElementsBoundByIndex.last
+        submit?.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["Check your inbox."].waitForExistence(timeout: 20),
+            "Registration did not open the OTP screen"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "•")).firstMatch.exists,
+            "The OTP screen must mask the email address"
+        )
+        snap("40-otp-screen")
+
+        let inbox = ProcessInfo.processInfo.environment["FORMA_TEST_OTP_INBOX"] ?? "http://127.0.0.1:2526/code"
+        let code = try waitForOtpCode(inbox: inbox, email: email)
+        let otpField = app.textFields["Six-digit verification code"].firstMatch
+        XCTAssertTrue(otpField.waitForExistence(timeout: 5))
+        otpField.tap()
+        otpField.typeText(code)
+        snap("41-otp-entered")
+        app.buttons["Verify email"].firstMatch.tap()
+
+        XCTAssertTrue(app.staticTexts["VERIFIED"].waitForExistence(timeout: 20), "The backend did not accept the delivered code")
+        snap("42-otp-verified")
+
+        // Verification state and tokens must survive a cold start.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20), "The app did not relaunch")
+        app.tabBars.buttons["Profile"].tap()
+        let restoredRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", email)).firstMatch
+        scrollUntilHittable(restoredRow)
+        XCTAssertTrue(restoredRow.waitForExistence(timeout: 20), "The verified account was not restored after relaunch")
+        restoredRow.tap()
+        XCTAssertTrue(app.staticTexts["VERIFIED"].waitForExistence(timeout: 15), "The restored session lost its verified state")
+        snap("43-otp-verified-after-relaunch")
+    }
+
+    func testLocalProfileOnboardingWorkoutAndTabs() throws {
+        completeOnboardingIfNeeded()
 
         let homeTab = app.tabBars.buttons["Home"]
         XCTAssertTrue(homeTab.waitForExistence(timeout: 10), "Main tabs did not appear")
@@ -126,7 +152,7 @@ final class FormaFlowTests: XCTestCase {
         )
         snap("24b-local-profiles")
 
-        verifyAccountScreen()
+        try verifyAccountScreen()
 
         let remindersRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reminders")).firstMatch
         scrollUntilHittable(remindersRow)
@@ -138,7 +164,7 @@ final class FormaFlowTests: XCTestCase {
         snap("25-reminders")
         saveReminders.tap()
 
-        let allow = springboard.buttons["Allow"]
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
         if allow.waitForExistence(timeout: 5) {
             allow.tap()
         }
@@ -227,12 +253,12 @@ final class FormaFlowTests: XCTestCase {
 
     /// Opens the remote Account screen. With the dev backend at
     /// http://localhost:8787 running, it also creates and deletes a real
-    /// account through the UI; without it, it only checks the signed-out form.
-    private func verifyAccountScreen() {
-        let accountRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Connect account")).firstMatch
-        scrollUntilHittable(accountRow)
-        XCTAssertTrue(accountRow.exists, "The Forma account row is missing from Profile")
-        accountRow.tap()
+    /// account through the UI. Completing the flow needs a real delivered code
+    /// from the local SMTP sink's inbox (127.0.0.1:2526) or an endpoint passed
+    /// as FORMA_TEST_OTP_INBOX; without either it stops with a skip rather than
+    /// pretending the account was verified.
+    private func verifyAccountScreen() throws {
+        openAccountSignedOut()
 
         XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open")
         snap("24c-account-signed-out")
@@ -259,20 +285,40 @@ final class FormaFlowTests: XCTestCase {
         emailField.typeText(email)
 
         let passwordField = app.secureTextFields["At least 10 characters"]
-        passwordField.tap()
-        passwordField.typeText(password)
+        enterPassword(password, into: passwordField)
 
         let submit = app.buttons.matching(NSPredicate(format: "label == %@", "Create account")).allElementsBoundByIndex.last
         XCTAssertNotNil(submit, "Create account submit button is missing")
         submit?.tap()
 
-        XCTAssertTrue(app.staticTexts["UNVERIFIED"].waitForExistence(timeout: 15), "A real registration did not produce a signed-in account: \(email)")
-        XCTAssertTrue(app.staticTexts[email].exists, "The signed-in account email is missing")
-        snap("24d-account-signed-in")
+        XCTAssertTrue(
+            app.staticTexts["Check your inbox."].waitForExistence(timeout: 20),
+            "A real registration did not open the email verification step: \(email)"
+        )
+        snap("24d-account-otp-screen")
+        XCTAssertTrue(
+            app.staticTexts["Verify email"].exists || app.buttons["Verify email"].exists,
+            "The OTP screen is missing its verify action"
+        )
+
+        let inbox = ProcessInfo.processInfo.environment["FORMA_TEST_OTP_INBOX"] ?? "http://127.0.0.1:2526/code"
+        let code = try waitForOtpCode(inbox: inbox, email: email)
+        let otpField = app.textFields["Six-digit verification code"].firstMatch
+        XCTAssertTrue(otpField.waitForExistence(timeout: 5), "The six-digit code field is missing")
+        otpField.tap()
+        otpField.typeText(code)
+        app.buttons["Verify email"].firstMatch.tap()
+
+        XCTAssertTrue(app.staticTexts["VERIFIED"].waitForExistence(timeout: 20), "The real backend did not confirm the emailed code: \(email)")
+        XCTAssertTrue(app.staticTexts[email].exists, "The verified account email is missing")
+        snap("24d1-account-verified")
 
         let signOut = app.buttons["Sign out"]
         scrollUntilHittable(signOut)
         signOut.tap()
+        if app.staticTexts["Sign out of this account?"].waitForExistence(timeout: 4) {
+            app.sheets.buttons["Sign out"].firstMatch.tap()
+        }
         XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 10), "Signing out did not return to the signed-out form")
         app.swipeDown()
         app.swipeDown()
@@ -290,7 +336,7 @@ final class FormaFlowTests: XCTestCase {
         let signIn = app.buttons.matching(NSPredicate(format: "label == %@", "Sign in")).allElementsBoundByIndex.last
         XCTAssertNotNil(signIn, "Sign in submit button is missing")
         signIn?.tap()
-        XCTAssertTrue(app.staticTexts["UNVERIFIED"].waitForExistence(timeout: 15), "Signing back in with the real password failed: \(email)")
+        XCTAssertTrue(app.staticTexts["VERIFIED"].waitForExistence(timeout: 15), "Signing back in with the real password failed: \(email)")
         snap("24e-account-signed-in-again")
 
         // A cold start must restore the account from Keychain tokens through
@@ -513,6 +559,33 @@ final class FormaFlowTests: XCTestCase {
         return reachable
     }
 
+    private func waitForOtpCode(inbox: String, email: String) throws -> String {
+        let encoded = email.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? email
+        let separator = inbox.contains("?") ? "&" : "?"
+        guard let url = URL(string: "\(inbox)\(separator)to=\(encoded)") else {
+            throw XCTSkip("FORMA_TEST_OTP_INBOX is not a valid URL.")
+        }
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline {
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 3
+            var code: String?
+            let semaphore = DispatchSemaphore(value: 0)
+            URLSession.shared.dataTask(with: request) { data, response, _ in
+                if (response as? HTTPURLResponse)?.statusCode == 200,
+                   let data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    code = json["code"] as? String
+                }
+                semaphore.signal()
+            }.resume()
+            _ = semaphore.wait(timeout: .now() + 5)
+            if let code, code.count == 6 { return code }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        throw XCTSkip("No delivered OTP arrived at the test inbox for \(email); nothing was verified.")
+    }
+
     private func startWorkout() {
         let today = app.buttons["Start today's session"]
         if today.waitForExistence(timeout: 5), today.isHittable {
@@ -535,6 +608,110 @@ final class FormaFlowTests: XCTestCase {
         }
         XCTAssertTrue(button.exists && button.isHittable, "Button \(label) was not tappable")
         button.tap()
+    }
+
+    /// Finishes onboarding on a fresh install, or waits for the main tabs when
+    /// a previous run already created the on-device profile.
+    private func completeOnboardingIfNeeded() {
+        let nameField = app.textFields["What should we call you?"]
+        guard nameField.waitForExistence(timeout: 25) else {
+            XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), "Neither onboarding nor the main app appeared")
+            return
+        }
+        snap("01-onboarding-about")
+        nameField.tap()
+        nameField.typeText("Matt")
+
+        tapButton("Continue")
+        settle()
+        snap("03-onboarding-experience")
+        tapButton("Continue")
+        settle()
+        snap("04-onboarding-direction")
+        tapButton("Continue")
+        settle()
+        snap("05-onboarding-schedule")
+        tapButton("Continue")
+        settle()
+        snap("06-onboarding-equipment")
+        tapButton("Continue")
+        settle()
+        snap("07-onboarding-preferences")
+        // Signed-in accounts see an extra Community step before the review.
+        advanceOnboardingIfNeeded()
+        snap("08-onboarding-community")
+        advanceOnboardingIfNeeded()
+        snap("09-onboarding-review")
+
+        tapButton("Build my plan", timeout: 10)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allowNotifications = springboard.buttons["Allow"]
+        if allowNotifications.waitForExistence(timeout: 10) {
+            allowNotifications.tap()
+        }
+        let enter = app.buttons["Enter Forma"]
+        XCTAssertTrue(enter.waitForExistence(timeout: 30), "Plan was not generated")
+        snap("09-plan-ready")
+        enter.tap()
+    }
+
+    /// Opens the Account screen from Profile and, because Keychain tokens can
+    /// outlive an app reinstall on the Simulator, signs out any restored
+    /// session so the signed-out form is visible. A restored but unverified
+    /// session makes the app keep the OTP code entry in front of the user, so
+    /// that state is cancelled before anything else.
+    private func openAccountSignedOut() {
+        let connect = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Connect account")).firstMatch
+        let signedIn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Signed in")).firstMatch
+        let row = connect.waitForExistence(timeout: 5) ? connect : signedIn
+        scrollUntilHittable(row)
+        XCTAssertTrue(row.exists, "The Forma account row is missing from Profile")
+        row.tap()
+
+        if app.staticTexts["Check your inbox."].waitForExistence(timeout: 3) {
+            app.buttons["Use a different email"].tap()
+        }
+        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open")
+
+        let signOut = app.buttons["Sign out"]
+        guard signOut.exists else { return }
+        scrollUntilHittable(signOut)
+        signOut.tap()
+        if app.staticTexts["Sign out of this account?"].waitForExistence(timeout: 4) {
+            app.sheets.buttons["Sign out"].firstMatch.tap()
+        }
+        XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 10), "A restored session could not be signed out")
+    }
+
+    /// The Simulator offers to generate a strong password when a
+    /// `.newPassword` field gains focus, and that sheet can swallow the typed
+    /// characters. Dismiss it, refocus after it closes, and retry if the field
+    /// stayed empty.
+    private func enterPassword(_ password: String, into field: XCUIElement) {
+        for _ in 0..<3 {
+            field.tap()
+            if dismissStrongPasswordSheet() {
+                field.tap()
+            }
+            field.typeText(password)
+            _ = dismissStrongPasswordSheet()
+            if let entered = field.value as? String, !entered.isEmpty {
+                return
+            }
+        }
+        XCTFail("The password field stayed empty after three attempts")
+    }
+
+    @discardableResult
+    private func dismissStrongPasswordSheet() -> Bool {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for close in [app.buttons["Close"], springboard.buttons["Close"]] {
+            if close.waitForExistence(timeout: 2), close.isHittable {
+                close.tap()
+                return true
+            }
+        }
+        return false
     }
 
     private func settle() {

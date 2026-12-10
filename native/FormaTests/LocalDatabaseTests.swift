@@ -26,7 +26,8 @@ final class LocalDatabaseTests: XCTestCase {
             try String.fetchAll(db, sql: "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
         }
         let required = [
-            "app_settings", "completed_sets", "exercise_library", "profiles",
+            "app_settings", "completed_exercises", "completed_sets", "exercise_experience",
+            "exercise_library", "muscle_group_training_records", "profiles",
             "progress_records", "reminder_settings", "user_preferences",
             "workout_days", "workout_exercises", "workout_plans", "workout_sessions",
         ]
@@ -298,6 +299,139 @@ final class LocalDatabaseTests: XCTestCase {
         try await repository.saveReminderSettings(settings)
         let stored = try await repository.getReminderSettings(userId: profile.id)
         XCTAssertEqual(stored, settings)
+    }
+
+    func testSeededLibraryCarriesTheFineTaxonomy() async throws {
+        let rows = try await database.writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT id, category, primary_muscles, movement_pattern, experience_level,
+                       compound_class, supported_goals, source_references, active_status
+                FROM exercise_library
+                """)
+        }
+        XCTAssertEqual(rows.count, ExerciseCatalog.all.count)
+        for row in rows {
+            let id: String = row["id"]
+            let primary: String = row["primary_muscles"]
+            let decoded = try JSONDecoder().decode([Muscle].self, from: Data(primary.utf8))
+            XCTAssertFalse(decoded.isEmpty, "\(id) stored no fine muscles")
+            XCTAssertTrue(decoded.allSatisfy { $0.isAnatomical || $0 == .mobility || $0 == .fullBody || $0 == .cardiovascular })
+            XCTAssertNotNil(row["movement_pattern"] as String?, "\(id) stored no movement pattern")
+            XCTAssertNotNil(row["experience_level"] as String?)
+            if let category = row["category"] as String?, category != ExerciseCategory.mobility.rawValue {
+                XCTAssertNotNil(row["compound_class"] as String?, "\(id) stored no compound/isolation class")
+            }
+            let goals: String = row["supported_goals"]
+            XCTAssertFalse(try JSONDecoder().decode([Goal].self, from: Data(goals.utf8)).isEmpty)
+            XCTAssertEqual(row["active_status"] as Bool?, true)
+        }
+    }
+
+    func testCompletedSetsRejectUnknownExercises() async throws {
+        let profile = makeProfile(name: "Matt")
+        try await repository.saveProfile(profile)
+        let session = WorkoutSession(
+            id: IDs.uuid(),
+            userId: profile.id,
+            planDayId: nil,
+            title: "Ad hoc",
+            focus: [.fullBody],
+            startedAt: StoredTimestamp.now(),
+            endedAt: StoredTimestamp.now(),
+            durationSeconds: 60,
+            status: .completed,
+            sets: []
+        )
+        try await repository.saveSession(session)
+
+        do {
+            try await database.writer.write { db in
+                try db.execute(sql: """
+                    INSERT INTO completed_sets
+                    (id, session_id, exercise_id, set_number, reps, completed_at)
+                    VALUES (?, ?, 'not-in-library', 1, 5, ?)
+                    """, arguments: [IDs.uuid(), session.id, StoredTimestamp.now()])
+            }
+            XCTFail("A completed set must reference a real exercise")
+        } catch {}
+        let count = try await database.writer.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM completed_sets") ?? 0
+        }
+        XCTAssertEqual(count, 0)
+    }
+
+    func testPhaseTwoHistoryTablesEnforceTheirReferences() async throws {
+        let profile = makeProfile(name: "Matt")
+        try await repository.saveProfile(profile)
+        let exercise = try XCTUnwrap(ExerciseCatalog.all.first)
+
+        do {
+            try await database.writer.write { db in
+                try db.execute(sql: """
+                    INSERT INTO muscle_group_training_records
+                    (id, user_id, session_id, muscle, direct_sets, indirect_sets, recorded_at)
+                    VALUES (?, 'missing-user', NULL, 'glutes', 3, 1, ?)
+                    """, arguments: [IDs.uuid(), StoredTimestamp.now()])
+            }
+            XCTFail("Muscle training records must reference a real profile")
+        } catch {}
+        do {
+            try await database.writer.write { db in
+                try db.execute(sql: """
+                    INSERT INTO exercise_experience (user_id, exercise_id, level, updated_at)
+                    VALUES (?, 'missing-exercise', 'beginner', ?)
+                    """, arguments: [profile.id, StoredTimestamp.now()])
+            }
+            XCTFail("Exercise experience must reference a real exercise")
+        } catch {}
+
+        try await database.writer.write { db in
+            try db.execute(sql: """
+                INSERT INTO muscle_group_training_records
+                (id, user_id, session_id, muscle, direct_sets, indirect_sets, recorded_at)
+                VALUES (?, ?, NULL, 'glutes', 3, 1, ?)
+                """, arguments: [IDs.uuid(), profile.id, StoredTimestamp.now()])
+            try db.execute(sql: """
+                INSERT INTO exercise_experience (user_id, exercise_id, level, updated_at)
+                VALUES (?, ?, 'intermediate', ?)
+                """, arguments: [profile.id, exercise.id, StoredTimestamp.now()])
+        }
+        let muscleCount = try await database.writer.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM muscle_group_training_records") ?? 0
+        }
+        XCTAssertEqual(muscleCount, 1)
+    }
+
+    func testPlanPersistsAlgorithmVersionAndStatus() async throws {
+        let profile = makeProfile(name: "Matt")
+        try await repository.saveProfile(profile)
+        let preferences = Preferences(userId: profile.id, workoutDays: [1, 3, 5], sessionMinutes: 45)
+        let plan = try XCTUnwrap(
+            PlanGenerator.generateLocalPlan(userId: profile.id, profile: profile, preferences: preferences)
+        )
+        try await repository.savePlan(plan)
+
+        let activePlan = try await repository.getActivePlan(userId: profile.id)
+        let loaded = try XCTUnwrap(activePlan)
+        XCTAssertEqual(loaded.effectiveAlgorithmVersion, PlanGenerator.algorithmVersion)
+        XCTAssertEqual(loaded.generatedAt, plan.generatedAt)
+        XCTAssertEqual(loaded.planStatus, .active)
+    }
+
+    func testNewProfileOptionalFieldsRoundTrip() async throws {
+        var profile = makeProfile(name: "Matt")
+        profile.heightCm = 178.5
+        profile.secondaryGoals = [.endurance, .mobility]
+        profile.currentSplit = .upperLower
+        try await repository.saveProfile(profile)
+        let storedProfile = try await repository.getProfile(userId: profile.id)
+        XCTAssertEqual(storedProfile, profile)
+
+        var preferences = Preferences(userId: profile.id, workoutDays: [1, 3], sessionMinutes: 45)
+        preferences.preferredExercises = ["push-up", "cable-row"]
+        try await repository.savePreferences(preferences)
+        let storedPreferences = try await repository.getPreferences(userId: profile.id)
+        XCTAssertEqual(storedPreferences, preferences)
     }
 
     private func makeProfile(name: String) -> Profile {

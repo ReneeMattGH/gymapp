@@ -12,6 +12,11 @@ enum FormaMigrations {
             try seedExerciseLibrary(db)
             try db.execute(sql: "PRAGMA user_version = 2")
         }
+        migrator.registerMigration("v3_training_taxonomy") { db in
+            try db.execute(sql: taxonomySchemaV3)
+            try updateExerciseTaxonomy(db)
+            try db.execute(sql: "PRAGMA user_version = 3")
+        }
         try migrator.migrate(writer)
     }
 
@@ -197,5 +202,145 @@ enum FormaMigrations {
             value TEXT,
             updated_at DATETIME NOT NULL
         );
+        """
+
+    /// Reclassifies the bundled library into the fine-grained taxonomy and
+    /// adds the programming tables. Exercise IDs never change, so existing
+    /// plans keep their references and gain the better classification.
+    private static func updateExerciseTaxonomy(_ db: Database) throws {
+        let exercises = ExerciseCatalog.all
+        guard !exercises.isEmpty else { return }
+        let update = try db.makeStatement(sql: """
+            UPDATE exercise_library SET
+                name = ?, alternative_names = ?, category = ?,
+                primary_muscles = ?, secondary_muscles = ?, equipment = ?,
+                difficulty = ?, experience_level = ?, movement_pattern = ?,
+                compound_class = ?, instructions = ?, setup_instructions = ?,
+                execution_steps = ?, cues = ?, breathing_guidance = ?,
+                mistakes = ?, safety_considerations = ?, variations = ?,
+                alternatives = ?, is_unilateral = ?, supported_goals = ?,
+                source_references = ?, media_url = ?, active_status = ?, source = ?
+            WHERE id = ?
+            """)
+        for exercise in exercises {
+            try update.execute(arguments: [
+                exercise.name,
+                try RecordCoding.encodeJSON(exercise.alternativeNames),
+                exercise.category.rawValue,
+                try RecordCoding.encodeJSON(exercise.primaryMuscles),
+                try RecordCoding.encodeJSON(exercise.secondaryMuscles),
+                try RecordCoding.encodeJSON(exercise.equipment),
+                exercise.difficulty.rawValue,
+                exercise.experienceLevel.rawValue,
+                exercise.movementPattern?.rawValue,
+                exercise.compoundClass?.rawValue,
+                try RecordCoding.encodeJSON(exercise.instructions),
+                try RecordCoding.encodeJSON(exercise.setupInstructions),
+                try RecordCoding.encodeJSON(exercise.executionSteps),
+                try RecordCoding.encodeJSON(exercise.cues),
+                exercise.breathingGuidance,
+                try RecordCoding.encodeJSON(exercise.mistakes),
+                try RecordCoding.encodeJSON(exercise.safetyConsiderations),
+                try RecordCoding.encodeJSON(exercise.variations),
+                try RecordCoding.encodeJSON(exercise.alternatives),
+                exercise.isUnilateral,
+                try RecordCoding.encodeJSON(exercise.supportedGoals),
+                try RecordCoding.encodeJSON(exercise.sourceReferences),
+                exercise.mediaURL,
+                exercise.isActive,
+                exercise.source,
+                exercise.id,
+            ])
+        }
+    }
+
+    private static let taxonomySchemaV3 = """
+        ALTER TABLE exercise_library ADD COLUMN alternative_names TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN movement_pattern TEXT;
+        ALTER TABLE exercise_library ADD COLUMN experience_level TEXT NOT NULL DEFAULT 'beginner';
+        ALTER TABLE exercise_library ADD COLUMN compound_class TEXT;
+        ALTER TABLE exercise_library ADD COLUMN setup_instructions TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN execution_steps TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN breathing_guidance TEXT;
+        ALTER TABLE exercise_library ADD COLUMN safety_considerations TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN variations TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN supported_goals TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN source_references TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE exercise_library ADD COLUMN media_url TEXT;
+        ALTER TABLE exercise_library ADD COLUMN active_status INTEGER NOT NULL DEFAULT 1;
+
+        ALTER TABLE profiles ADD COLUMN height_cm REAL;
+        ALTER TABLE profiles ADD COLUMN secondary_goals TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE profiles ADD COLUMN current_split TEXT;
+        ALTER TABLE profiles ADD COLUMN updated_at DATETIME;
+
+        ALTER TABLE user_preferences ADD COLUMN preferred_exercises TEXT NOT NULL DEFAULT '[]';
+
+        ALTER TABLE workout_plans ADD COLUMN algorithm_version INTEGER NOT NULL DEFAULT 1;
+        ALTER TABLE workout_plans ADD COLUMN generated_at DATETIME;
+        ALTER TABLE workout_plans ADD COLUMN status TEXT NOT NULL DEFAULT 'active';
+        ALTER TABLE workout_plans ADD COLUMN start_date DATETIME;
+        ALTER TABLE workout_plans ADD COLUMN end_date DATETIME;
+        UPDATE workout_plans SET generated_at = created_at WHERE generated_at IS NULL;
+
+        ALTER TABLE workout_sessions ADD COLUMN perceived_exertion INTEGER;
+        ALTER TABLE workout_sessions ADD COLUMN user_feedback TEXT;
+        ALTER TABLE workout_sessions ADD COLUMN difficulty_feedback TEXT;
+
+        ALTER TABLE completed_sets ADD COLUMN rir REAL;
+        ALTER TABLE completed_sets ADD COLUMN is_warmup INTEGER NOT NULL DEFAULT 0;
+
+        CREATE TABLE exercise_experience (
+            user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            exercise_id TEXT NOT NULL REFERENCES exercise_library(id) ON DELETE CASCADE,
+            level TEXT NOT NULL,
+            updated_at DATETIME NOT NULL,
+            PRIMARY KEY (user_id, exercise_id)
+        );
+
+        CREATE TABLE completed_exercises (
+            id TEXT PRIMARY KEY NOT NULL,
+            session_id TEXT NOT NULL REFERENCES workout_sessions(id) ON DELETE CASCADE,
+            planned_exercise_id TEXT REFERENCES workout_exercises(id) ON DELETE SET NULL,
+            exercise_id TEXT NOT NULL REFERENCES exercise_library(id) ON DELETE RESTRICT,
+            sequence INTEGER NOT NULL,
+            planned_sets INTEGER NOT NULL,
+            completed_sets INTEGER NOT NULL,
+            skipped INTEGER NOT NULL DEFAULT 0,
+            difficulty_feedback TEXT,
+            notes TEXT,
+            completed_at DATETIME
+        );
+        CREATE INDEX idx_completed_exercises_session ON completed_exercises(session_id);
+        CREATE INDEX idx_completed_exercises_exercise ON completed_exercises(exercise_id);
+
+        CREATE TABLE muscle_group_training_records (
+            id TEXT PRIMARY KEY NOT NULL,
+            user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            session_id TEXT REFERENCES workout_sessions(id) ON DELETE CASCADE,
+            muscle TEXT NOT NULL,
+            direct_sets REAL NOT NULL,
+            indirect_sets REAL NOT NULL,
+            recorded_at DATETIME NOT NULL,
+            UNIQUE(session_id, muscle)
+        );
+        CREATE INDEX idx_muscle_records_user_recorded
+            ON muscle_group_training_records(user_id, recorded_at DESC);
+        CREATE INDEX idx_muscle_records_session
+            ON muscle_group_training_records(session_id);
+
+        CREATE TRIGGER completed_sets_exercise_insert
+        BEFORE INSERT ON completed_sets
+        WHEN NOT EXISTS (SELECT 1 FROM exercise_library WHERE id = NEW.exercise_id)
+        BEGIN
+            SELECT RAISE(ABORT, 'completed_sets.exercise_id is not in exercise_library');
+        END;
+
+        CREATE TRIGGER completed_sets_exercise_update
+        BEFORE UPDATE OF exercise_id ON completed_sets
+        WHEN NOT EXISTS (SELECT 1 FROM exercise_library WHERE id = NEW.exercise_id)
+        BEGIN
+            SELECT RAISE(ABORT, 'completed_sets.exercise_id is not in exercise_library');
+        END;
         """
 }

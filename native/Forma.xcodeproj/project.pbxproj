@@ -174,6 +174,7 @@
 			buildConfigurationList = A10000000000000000000008 /* Build configuration list for PBXNativeTarget "Forma" */;
 			buildPhases = (
 				A10000000000000000000012 /* Sources */,
+				B20000000000000000000001 /* Validate API Configuration */,
 				A10000000000000000000004 /* Frameworks */,
 				A10000000000000000000013 /* Resources */,
 				B1000000000000000000000A /* Embed Foundation Extensions */,
@@ -337,6 +338,25 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B20000000000000000000001 /* Validate API Configuration */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/Scripts/validate-api-config.sh",
+			);
+			name = "Validate API Configuration";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/validate-api-config.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000012 /* Sources */ = {

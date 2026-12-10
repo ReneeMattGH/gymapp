@@ -43,6 +43,33 @@ struct OnboardingOutcome {
     let scheduledCount: Int
 }
 
+/// A registration that is waiting for its emailed six-digit code. Only the
+/// address and timing are persisted; the code itself never leaves the email.
+struct PendingVerification: Codable, Equatable, Sendable {
+    let email: String
+    var resendAvailableAt: Date
+    let codeExpiresAt: Date
+
+    init(
+        email: String,
+        resendAfterSeconds: Int,
+        expiresInSeconds: Int,
+        now: Date = .now
+    ) {
+        self.email = email
+        resendAvailableAt = now.addingTimeInterval(TimeInterval(max(0, resendAfterSeconds)))
+        codeExpiresAt = now.addingTimeInterval(TimeInterval(max(60, expiresInSeconds)))
+    }
+
+    var maskedEmail: String {
+        guard let at = email.firstIndex(of: "@"), at != email.startIndex else { return email }
+        let name = String(email[..<at])
+        let domain = String(email[email.index(after: at)...])
+        let visible = name.count > 2 ? String(name.prefix(2)) : String(name.prefix(1))
+        return "\(visible)\(String(repeating: "•", count: max(2, name.count - visible.count)))@\(domain)"
+    }
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -81,6 +108,11 @@ final class AppModel {
     private(set) var remoteAccount: AppUser?
     /// A reset token from `forma://auth/reset-password` awaiting a new password.
     var pendingPasswordResetToken: String?
+    /// A registration waiting for its emailed code. Persisted so killing the app
+    /// mid-verification does not lose the address the code belongs to.
+    var pendingVerification: PendingVerification? {
+        didSet { persistPendingVerification() }
+    }
     var accountNotice: String?
     /// Set by an account deep link so the Account screen opens from any tab.
     var isAccountPresented = false
@@ -149,10 +181,12 @@ final class AppModel {
     private static let healthKey = "forma.healthOptIn"
     private static let favoritesKey = "forma.favoriteExercises"
     private static let recentKey = "forma.recentExercises"
+    private static let pendingVerificationKey = "forma.pendingVerification"
 
     init() {
         let storedTheme = UserDefaults.standard.string(forKey: Self.themeKey)
         themeMode = ThemeMode(rawValue: storedTheme ?? "") ?? .dark
+        pendingVerification = Self.loadPendingVerification()
         healthOptIn = UserDefaults.standard.bool(forKey: Self.healthKey)
         favoriteExercises = Set(UserDefaults.standard.stringArray(forKey: Self.favoritesKey) ?? [])
         recentExercises = UserDefaults.standard.stringArray(forKey: Self.recentKey) ?? []
@@ -449,34 +483,122 @@ final class AppModel {
         remoteAccount = account.map {
             AppUser(id: $0.id, email: $0.email, emailVerified: $0.emailVerified)
         }
+        // A session issued before email verification existed can still be
+        // unverified. Keep the code entry in front of the user until it is done.
+        if let account, !account.emailVerified, pendingVerification == nil {
+            pendingVerification = PendingVerification(
+                email: account.email,
+                resendAfterSeconds: 0,
+                expiresInSeconds: 600
+            )
+        }
     }
 
     func signInAccount(email: String, password: String) async throws {
         guard let accountService else { throw FormaError.backendRequired }
         accountNotice = nil
-        try await accountService.signIn(
-            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-            password: password
-        )
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await accountService.signIn(email: address, password: password)
+        } catch let error as APIError where error.code == "email_not_verified" {
+            // Not a failure: move the user to the code screen. The backend sends
+            // no tokens until the address is confirmed.
+            pendingVerification = PendingVerification(
+                email: address,
+                resendAfterSeconds: 0,
+                expiresInSeconds: 600
+            )
+            accountNotice = error.message
+        }
     }
 
     func createAccount(name: String, email: String, password: String) async throws -> AccountRegistration {
         guard let accountService else { throw FormaError.backendRequired }
         accountNotice = nil
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let registration = try await accountService.register(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+            email: address,
             password: password
         )
-        accountNotice = registration.verificationEmailSent
-            ? "Account created. Check \(registration.user.email) for the confirmation link."
-            : "Account created. The backend did not send a confirmation email, so verification is still pending."
+        pendingVerification = PendingVerification(
+            email: registration.user.email,
+            resendAfterSeconds: registration.resendAfterSeconds,
+            expiresInSeconds: registration.expiresInSeconds
+        )
+        isAccountPresented = true
+        accountNotice = registration.otpSent
+            ? "We emailed a six-digit code. It works once and expires in ten minutes."
+            : "The account was created, but no code was delivered. Request a new one below."
         return registration
+    }
+
+    func verifyPendingOtp(code: String) async throws {
+        guard let accountService else { throw FormaError.backendRequired }
+        guard let pendingVerification else {
+            throw FormaError.message("Start again with your email address to get a new code.")
+        }
+        let account = try await accountService.verifyOtp(
+            email: pendingVerification.email,
+            code: code
+        )
+        remoteAccount = AppUser(
+            id: account.id,
+            email: account.email,
+            emailVerified: account.emailVerified
+        )
+        self.pendingVerification = nil
+        accountNotice = "Email verified. You are signed in as \(account.email)."
+    }
+
+    @discardableResult
+    func resendPendingOtp() async throws -> OtpResendResult {
+        guard let accountService else { throw FormaError.backendRequired }
+        guard let pendingVerification else {
+            throw FormaError.message("Start again with your email address to get a new code.")
+        }
+        let result = try await accountService.resendOtp(email: pendingVerification.email)
+        self.pendingVerification?.resendAvailableAt = Date()
+            .addingTimeInterval(TimeInterval(result.resendAfterSeconds))
+        accountNotice = "A new six-digit code is on its way."
+        return result
+    }
+
+    func beginVerification(email: String) {
+        pendingVerification = PendingVerification(
+            email: email,
+            resendAfterSeconds: 0,
+            expiresInSeconds: 600
+        )
+    }
+
+    func cancelPendingVerification() {
+        pendingVerification = nil
+        accountNotice = nil
     }
 
     func signOutAccount() async {
         accountNotice = nil
+        pendingVerification = nil
         try? await accountService?.signOut()
+    }
+
+    private func persistPendingVerification() {
+        guard let pendingVerification,
+              let data = try? JSONEncoder().encode(pendingVerification) else {
+            UserDefaults.standard.removeObject(forKey: Self.pendingVerificationKey)
+            return
+        }
+        UserDefaults.standard.set(data, forKey: Self.pendingVerificationKey)
+    }
+
+    private static func loadPendingVerification() -> PendingVerification? {
+        guard let data = UserDefaults.standard.data(forKey: pendingVerificationKey),
+              let pending = try? JSONDecoder().decode(PendingVerification.self, from: data) else {
+            return nil
+        }
+        // A code older than a day cannot work and is almost certainly stale.
+        return pending.codeExpiresAt.timeIntervalSinceNow > -86_400 ? pending : nil
     }
 
     func changeAccountPassword(current: String, new: String) async throws {
@@ -497,11 +619,6 @@ final class AppModel {
         accountNotice = "If that address has an account, a reset link is on its way."
     }
 
-    func resendVerificationEmail() async throws -> Bool {
-        guard let accountService else { throw FormaError.backendRequired }
-        return try await accountService.resendVerification()
-    }
-
     func confirmAccountPasswordReset(token: String, password: String) async throws {
         guard let accountService else { throw FormaError.backendRequired }
         try await accountService.confirmPasswordReset(token: token, password: password)
@@ -512,18 +629,6 @@ final class AppModel {
     private func handleAuthDeepLink(_ link: AuthDeepLink) async {
         accountNotice = nil
         switch link {
-        case .verifyEmail(let token):
-            isAccountPresented = true
-            guard let accountService else {
-                accountNotice = FormaError.backendRequired.localizedDescription
-                return
-            }
-            do {
-                try await accountService.verifyEmail(token: token)
-                accountNotice = "Email confirmed. Your account is verified."
-            } catch {
-                accountNotice = "That confirmation link could not be used: \(error.localizedDescription)"
-            }
         case .resetPassword(let token):
             pendingPasswordResetToken = token
             isAccountPresented = true
@@ -650,7 +755,8 @@ final class AppModel {
         guard let generated = PlanGenerator.generateLocalPlan(
             userId: user.id,
             profile: nextProfile,
-            preferences: nextPreferences
+            preferences: nextPreferences,
+            sessions: sessions
         ) else {
             throw FormaError.message("The exercise library could not be loaded, so a plan could not be built.")
         }
@@ -729,7 +835,12 @@ final class AppModel {
         guard let user, let profile, let preferences else {
             throw FormaError.message("Finish onboarding before generating a plan.")
         }
-        guard let plan = PlanGenerator.generateLocalPlan(userId: user.id, profile: profile, preferences: preferences) else {
+        guard let plan = PlanGenerator.generateLocalPlan(
+            userId: user.id,
+            profile: profile,
+            preferences: preferences,
+            sessions: sessions
+        ) else {
             throw FormaError.message("The exercise library could not be loaded, so a plan could not be built.")
         }
         return plan

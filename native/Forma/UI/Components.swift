@@ -903,7 +903,7 @@ struct ExerciseGlyph: View {
         case .conditioning:
             return "figure.run"
         case .strength:
-            if exercise.primaryMuscles.contains(.back) || exercise.primaryMuscles.contains(.arms) {
+            if exercise.primaryGroups.contains(.back) || exercise.primaryGroups.contains(.arms) {
                 return "figure.strengthtraining.functional"
             }
             return "figure.strengthtraining.traditional"
