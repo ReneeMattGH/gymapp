@@ -5,28 +5,28 @@ final class ExerciseServiceTests: XCTestCase {
     private let catalog: [Exercise] = [
         Exercise(
             id: "push-up", name: "Push-Up", category: .strength,
-            primaryMuscles: [.chest], secondaryMuscles: [.arms],
+            primaryMuscles: [.middleChest], secondaryMuscles: [.triceps],
             equipment: [.bodyweight], difficulty: .beginner,
             instructions: [], cues: [], mistakes: [], alternatives: ["incline-push-up"],
             isUnilateral: false
         ),
         Exercise(
             id: "incline-push-up", name: "Incline Push-Up", category: .strength,
-            primaryMuscles: [.chest], secondaryMuscles: [.arms],
+            primaryMuscles: [.middleChest], secondaryMuscles: [.triceps],
             equipment: [.bench], difficulty: .beginner,
             instructions: [], cues: [], mistakes: [], alternatives: [],
             isUnilateral: false
         ),
         Exercise(
             id: "cable-row", name: "Cable Row", category: .strength,
-            primaryMuscles: [.back], secondaryMuscles: [.arms],
+            primaryMuscles: [.lats], secondaryMuscles: [.triceps],
             equipment: [.cable], difficulty: .intermediate,
             instructions: [], cues: [], mistakes: [], alternatives: [],
             isUnilateral: false
         ),
         Exercise(
             id: "hip-mobility", name: "90/90 Hip Switch", category: .mobility,
-            primaryMuscles: [.hips], secondaryMuscles: [],
+            primaryMuscles: [.hipAbductors], secondaryMuscles: [],
             equipment: [.bodyweight], difficulty: .beginner,
             instructions: [], cues: [], mistakes: [], alternatives: [],
             isUnilateral: true

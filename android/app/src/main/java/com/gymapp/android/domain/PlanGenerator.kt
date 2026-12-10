@@ -3,6 +3,8 @@ package com.gymapp.android.domain
 import com.gymapp.android.core.FormaDate
 import com.gymapp.android.core.IDs
 import com.gymapp.android.core.StoredTimestamp
+import com.gymapp.android.domain.programming.GeneratedProgramme
+import com.gymapp.android.domain.programming.ProgrammeEngine
 
 /**
  * Deterministic on-device programme generator. Ported rule-for-rule from the
@@ -10,77 +12,9 @@ import com.gymapp.android.core.StoredTimestamp
  * plan for the same profile, preferences and bundled catalog order.
  */
 object PlanGenerator {
-    const val ALGORITHM_VERSION = 2
-
-    private val slots: Map<PlanKind, List<List<MuscleGroup>>> = mapOf(
-        PlanKind.FULL to listOf(
-            listOf(MuscleGroup.QUADS, MuscleGroup.GLUTES), listOf(MuscleGroup.CHEST),
-            listOf(MuscleGroup.BACK), listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES),
-            listOf(MuscleGroup.CORE), listOf(MuscleGroup.SHOULDERS, MuscleGroup.ARMS),
-            listOf(MuscleGroup.FULL_BODY),
-        ),
-        PlanKind.UPPER to listOf(
-            listOf(MuscleGroup.CHEST), listOf(MuscleGroup.BACK), listOf(MuscleGroup.SHOULDERS),
-            listOf(MuscleGroup.ARMS), listOf(MuscleGroup.CORE), listOf(MuscleGroup.BACK),
-            listOf(MuscleGroup.CHEST, MuscleGroup.ARMS),
-        ),
-        PlanKind.LOWER to listOf(
-            listOf(MuscleGroup.QUADS), listOf(MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES),
-            listOf(MuscleGroup.GLUTES), listOf(MuscleGroup.CALVES), listOf(MuscleGroup.CORE),
-            listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS),
-        ),
-        PlanKind.PUSH to listOf(
-            listOf(MuscleGroup.CHEST), listOf(MuscleGroup.SHOULDERS), listOf(MuscleGroup.ARMS),
-            listOf(MuscleGroup.CHEST), listOf(MuscleGroup.CORE), listOf(MuscleGroup.SHOULDERS),
-        ),
-        PlanKind.PULL to listOf(
-            listOf(MuscleGroup.BACK), listOf(MuscleGroup.BACK), listOf(MuscleGroup.SHOULDERS),
-            listOf(MuscleGroup.ARMS), listOf(MuscleGroup.CORE), listOf(MuscleGroup.BACK),
-        ),
-        PlanKind.LEGS to listOf(
-            listOf(MuscleGroup.QUADS), listOf(MuscleGroup.HAMSTRINGS), listOf(MuscleGroup.GLUTES),
-            listOf(MuscleGroup.CALVES), listOf(MuscleGroup.CORE),
-            listOf(MuscleGroup.QUADS, MuscleGroup.GLUTES),
-        ),
-        PlanKind.MOBILITY to listOf(
-            listOf(MuscleGroup.BACK, MuscleGroup.HIPS), listOf(MuscleGroup.HIPS),
-            listOf(MuscleGroup.SHOULDERS), listOf(MuscleGroup.HAMSTRINGS),
-            listOf(MuscleGroup.CALVES), listOf(MuscleGroup.BACK),
-        ),
-    )
+    const val ALGORITHM_VERSION = ProgrammeEngine.ALGORITHM_VERSION
 
     private data class DayMeta(val title: String, val focus: List<MuscleGroup>)
-
-    private val meta: Map<PlanKind, DayMeta> = mapOf(
-        PlanKind.FULL to DayMeta(
-            "Full body",
-            listOf(MuscleGroup.FULL_BODY, MuscleGroup.QUADS, MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.CORE),
-        ),
-        PlanKind.UPPER to DayMeta(
-            "Upper body",
-            listOf(MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS, MuscleGroup.ARMS, MuscleGroup.CORE),
-        ),
-        PlanKind.LOWER to DayMeta(
-            "Lower body",
-            listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES, MuscleGroup.CALVES, MuscleGroup.CORE),
-        ),
-        PlanKind.PUSH to DayMeta(
-            "Push",
-            listOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.ARMS, MuscleGroup.CORE),
-        ),
-        PlanKind.PULL to DayMeta(
-            "Pull",
-            listOf(MuscleGroup.BACK, MuscleGroup.SHOULDERS, MuscleGroup.ARMS, MuscleGroup.CORE),
-        ),
-        PlanKind.LEGS to DayMeta(
-            "Legs",
-            listOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES, MuscleGroup.CALVES, MuscleGroup.CORE),
-        ),
-        PlanKind.MOBILITY to DayMeta(
-            "Mobility & recovery",
-            listOf(MuscleGroup.HIPS, MuscleGroup.BACK, MuscleGroup.SHOULDERS),
-        ),
-    )
 
     private val restNotes = listOf(
         "A planned rest day is part of the programme. Walk, stretch gently, or simply recover.",
@@ -136,45 +70,6 @@ object PlanGenerator {
 
     fun equipmentAvailable(exercise: Exercise, equipment: List<Equipment>): Boolean =
         exercise.equipment.all { it == Equipment.BODYWEIGHT || equipment.contains(it) }
-
-    private fun experiencesAtMost(experience: Experience): List<Experience> = when (experience) {
-        Experience.BEGINNER -> listOf(Experience.BEGINNER)
-        Experience.INTERMEDIATE -> listOf(Experience.BEGINNER, Experience.INTERMEDIATE)
-        Experience.ADVANCED -> listOf(Experience.BEGINNER, Experience.INTERMEDIATE, Experience.ADVANCED)
-    }
-
-    private fun pickExercise(
-        slot: List<MuscleGroup>,
-        kind: PlanKind,
-        dayIndex: Int,
-        slotIndex: Int,
-        profile: Profile,
-        preferences: Preferences,
-        used: Set<String>,
-        catalog: List<Exercise>,
-    ): Exercise? {
-        val allowed = allowedDifficulties(profile.experience).toSet()
-        val category = if (kind == PlanKind.MOBILITY) ExerciseCategory.MOBILITY else ExerciseCategory.STRENGTH
-        val library = catalog.filter { it.isActive }
-        val experienceLevels = experiencesAtMost(profile.experience)
-
-        fun shared(exercise: Exercise): Boolean =
-            !used.contains(exercise.id) &&
-                !preferences.avoidExercises.contains(exercise.id) &&
-                equipmentAvailable(exercise, preferences.equipment) &&
-                exercise.category == category &&
-                experienceLevels.contains(exercise.experienceLevel)
-
-        val matchesSlot: (Exercise) -> Boolean = if (kind == PlanKind.MOBILITY) {
-            { true }
-        } else {
-            { exercise -> exercise.primaryMuscles.any { slot.contains(it.group) } }
-        }
-
-        val candidates = library.filter { shared(it) && matchesSlot(it) && allowed.contains(it.difficulty) }
-        if (candidates.isEmpty()) return null
-        return candidates[(dayIndex + slotIndex) % candidates.size]
-    }
 
     data class RepRange(val min: Int, val max: Int, val rest: Int)
 
@@ -232,132 +127,24 @@ object PlanGenerator {
         profile: Profile,
         preferences: Preferences,
         catalog: List<Exercise> = ExerciseCatalog.all,
-    ): WorkoutPlan? {
-        if (catalog.isEmpty()) return null
+        sessions: List<WorkoutSession> = emptyList(),
+    ): WorkoutPlan? = generateProgramme(userId, profile, preferences, catalog, sessions)?.plan
 
-        val trainingDays = (if (preferences.workoutDays.isEmpty()) 3 else preferences.workoutDays.size).coerceIn(1, 7)
-        val weekdays = normaliseWeekdays(preferences.workoutDays, trainingDays)
-        val sequence = templateSequence(trainingDays)
-        val goal = profile.goals.firstOrNull() ?: Goal.GENERAL
-        val count = exerciseCount(preferences.sessionMinutes)
-        val planId = IDs.uuid()
-
-        val trainingByWeekday = mutableMapOf<Int, Pair<PlanKind, Int>>()
-        weekdays.forEachIndexed { index, weekday ->
-            trainingByWeekday[weekday] = (if (index < sequence.size) sequence[index] else PlanKind.FULL) to index
-        }
-
-        val occurrences = mutableMapOf<PlanKind, Int>()
-        val days = mutableListOf<WorkoutDay>()
-
-        for (weekday in 1..7) {
-            val training = trainingByWeekday[weekday]
-            if (training == null) {
-                val note = restNotes[(weekday + days.size) % restNotes.size]
-                days.add(
-                    WorkoutDay(
-                        id = IDs.uuid(),
-                        planId = planId,
-                        dayIndex = weekday - 1,
-                        weekday = weekday,
-                        title = "Recovery",
-                        focus = emptyList(),
-                        estimatedMinutes = 0,
-                        warmup = emptyList(),
-                        cooldown = emptyList(),
-                        isRestDay = true,
-                        restNote = note,
-                        exercises = emptyList(),
-                    ),
-                )
-                continue
-            }
-
-            val kind = training.first
-            val meta = this.meta[kind] ?: DayMeta("Training", emptyList())
-            val usedToday = mutableSetOf<String>()
-            val exercises = mutableListOf<WorkoutExercise>()
-            val range = repRange(goal, profile.experience)
-            val occurrence = occurrences[kind] ?: 0
-            occurrences[kind] = occurrence + 1
-            val repeats = sequence.count { it == kind } > 1
-            val kindSlots = slots[kind] ?: emptyList()
-            val dayId = IDs.uuid()
-
-            for (slotIndex in 0 until minOf(count, kindSlots.size)) {
-                val exercise = pickExercise(
-                    slot = kindSlots[slotIndex],
-                    kind = kind,
-                    dayIndex = training.second,
-                    slotIndex = slotIndex,
-                    profile = profile,
-                    preferences = preferences,
-                    used = usedToday,
-                    catalog = catalog,
-                ) ?: continue
-                usedToday.add(exercise.id)
-                exercises.add(
-                    WorkoutExercise(
-                        id = IDs.uuid(),
-                        dayId = dayId,
-                        exerciseId = exercise.id,
-                        position = exercises.size,
-                        sets = setCount(profile.experience, slotIndex),
-                        repsMin = if (kind == PlanKind.MOBILITY) 5 else range.min,
-                        repsMax = if (kind == PlanKind.MOBILITY) 8 else range.max,
-                        restSeconds = if (kind == PlanKind.MOBILITY) 30 else range.rest,
-                        notes = if (kind == PlanKind.MOBILITY) {
-                            "Move slowly and breathe. Hold or flow through a comfortable range."
-                        } else if (slotIndex == 0) {
-                            "Leave one or two reps in reserve on the final set."
-                        } else {
-                            null
-                        },
-                    ),
-                )
-            }
-
-            val title = if (repeats) "${meta.title} · ${('A' + occurrence)}" else meta.title
-            days.add(
-                WorkoutDay(
-                    id = dayId,
-                    planId = planId,
-                    dayIndex = weekday - 1,
-                    weekday = weekday,
-                    title = title,
-                    focus = meta.focus,
-                    estimatedMinutes = minOf(preferences.sessionMinutes, 8 + exercises.size * 6 + 4),
-                    warmup = warmup(kind),
-                    cooldown = cooldown(kind),
-                    isRestDay = false,
-                    restNote = null,
-                    exercises = exercises,
-                ),
-            )
-        }
-
-        val baseName = when (profile.experience) {
-            Experience.BEGINNER -> "Foundation"
-            Experience.INTERMEDIATE -> "Momentum"
-            Experience.ADVANCED -> "Apex"
-        }
-        val createdAt = StoredTimestamp.now()
-        return WorkoutPlan(
-            id = planId,
-            userId = userId,
-            name = "$baseName · $trainingDays day${if (trainingDays == 1) "" else "s"}",
-            goal = goal,
-            experience = profile.experience,
-            daysPerWeek = trainingDays,
-            sessionMinutes = preferences.sessionMinutes,
-            equipment = preferences.equipment,
-            source = PlanSource.ON_DEVICE,
-            createdAt = createdAt,
-            days = days,
-            algorithmVersion = ALGORITHM_VERSION,
-            generatedAt = createdAt,
-            status = PlanStatus.ACTIVE,
-        )
+    /**
+     * Full engine output: validated plan, split choice, weekly volume and the
+     * multi-week progression block. A programme that fails validation is never
+     * returned to the caller.
+     */
+    fun generateProgramme(
+        userId: String,
+        profile: Profile,
+        preferences: Preferences,
+        catalog: List<Exercise> = ExerciseCatalog.all,
+        sessions: List<WorkoutSession> = emptyList(),
+        now: Long = System.currentTimeMillis(),
+    ): GeneratedProgramme? {
+        val programme = ProgrammeEngine.build(userId, profile, preferences, catalog, sessions, now) ?: return null
+        return if (programme.errors.isEmpty()) programme else null
     }
 
     private fun clamp(value: Int?, minimum: Int, maximum: Int, fallback: Int): Int =

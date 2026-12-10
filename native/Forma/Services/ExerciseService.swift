@@ -29,8 +29,8 @@ enum ExerciseService {
             if filters.onlyFavorites && !filters.favoriteIDs.contains(exercise.id) { return false }
             if let category = filters.category, exercise.category != category { return false }
             if let muscle = filters.muscle,
-               !exercise.primaryMuscles.contains(muscle),
-               !exercise.secondaryMuscles.contains(muscle) {
+               !exercise.primaryMuscles.contains(where: { $0.group == muscle }),
+               !exercise.secondaryMuscles.contains(where: { $0.group == muscle }) {
                 return false
             }
             if !filters.equipment.isEmpty,
@@ -39,8 +39,12 @@ enum ExerciseService {
             }
             guard !text.isEmpty else { return true }
             if exercise.name.lowercased().contains(text) { return true }
-            if exercise.primaryMuscles.contains(where: { $0.label.lowercased().contains(text) }) { return true }
-            if exercise.secondaryMuscles.contains(where: { $0.label.lowercased().contains(text) }) { return true }
+            if exercise.primaryMuscles.contains(where: { muscle in
+                muscle.searchTerms.contains { $0.lowercased().contains(text) }
+            }) { return true }
+            if exercise.secondaryMuscles.contains(where: { muscle in
+                muscle.searchTerms.contains { $0.lowercased().contains(text) }
+            }) { return true }
             if exercise.equipment.contains(where: { $0.label.lowercased().contains(text) }) { return true }
             if exercise.category.label.lowercased().contains(text) { return true }
             return false

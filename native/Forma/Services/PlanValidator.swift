@@ -33,8 +33,8 @@ enum PlanValidator {
                 issues.append(.init(severity: .error, message: "The session on \(label) has no exercises."))
                 continue
             }
-            if day.exercises.count > 6 {
-                issues.append(.init(severity: .error, message: "The session on \(label) has more than six exercises."))
+            if day.exercises.count > 7 {
+                issues.append(.init(severity: .error, message: "The session on \(label) has too many exercises for one visit."))
             }
             if day.estimatedMinutes < 10 || day.estimatedMinutes > 120 {
                 issues.append(.init(severity: .warning, message: "The session on \(label) has an unusual estimated length."))
@@ -63,66 +63,21 @@ enum PlanValidator {
         return issues
     }
 
-    /// Full AI-draft validation: structure, equipment, schedule, and session length.
+    /// Full plan validation: structure, schedule, equipment, weekly volume,
+    /// recovery spacing and exercise order. `ProgrammeValidator` owns the rules
+    /// so AI drafts and on-device programmes are held to the same standard.
     static func issues(
         for plan: WorkoutPlan,
         profile: Profile,
         preferences: Preferences,
         catalog: [Exercise]
     ) -> [PlanIssue] {
-        var issues = structureIssues(plan, catalog: catalog)
-        let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let selected = Set(preferences.workoutDays.filter { (1...7).contains($0) })
-        let training = plan.days.filter { !$0.isRestDay }
-
-        if !selected.isEmpty {
-            let scheduled = Set(training.compactMap(\.weekday))
-            if scheduled != selected {
-                issues.append(.init(
-                    severity: .error,
-                    message: "The plan does not match your selected training days."
-                ))
-            }
-            if training.count != selected.count {
-                issues.append(.init(
-                    severity: .error,
-                    message: "The plan has \(training.count) sessions but you selected \(selected.count) days."
-                ))
-            }
-        }
-
-        for day in training {
-            let label = day.weekday.map { "day \($0)" } ?? "day \(day.dayIndex + 1)"
-            if abs(day.estimatedMinutes - preferences.sessionMinutes) > 15 {
-                issues.append(.init(
-                    severity: .error,
-                    message: "The session on \(label) does not fit your \(preferences.sessionMinutes)-minute window."
-                ))
-            }
-            for item in day.exercises {
-                guard let exercise = byID[item.exerciseId] else { continue }
-                if !PlanGenerator.equipmentAvailable(exercise, equipment: preferences.equipment) {
-                    issues.append(.init(
-                        severity: .error,
-                        message: "“\(exercise.name)” needs equipment you have not selected."
-                    ))
-                }
-                if preferences.avoidExercises.contains(item.exerciseId) {
-                    issues.append(.init(
-                        severity: .error,
-                        message: "“\(exercise.name)” is on your avoid list."
-                    ))
-                }
-                if exercise.difficulty == .advanced && profile.experience == .beginner {
-                    issues.append(.init(
-                        severity: .warning,
-                        message: "“\(exercise.name)” is advanced for a beginner."
-                    ))
-                }
-            }
-        }
-
-        return issues
+        ProgrammeValidator.issues(
+            plan: plan,
+            profile: profile,
+            preferences: preferences,
+            catalog: catalog
+        )
     }
 
     static func firstError(in issues: [PlanIssue]) -> String? {

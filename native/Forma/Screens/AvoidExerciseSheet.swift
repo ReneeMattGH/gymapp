@@ -12,7 +12,7 @@ struct AvoidExerciseSheet: View {
         guard !text.isEmpty else { return exercises }
         return exercises.filter { exercise in
             exercise.name.lowercased().contains(text)
-                || exercise.primaryMuscles.contains { $0.label.lowercased().contains(text) }
+                || exercise.primaryMuscles.contains { muscle in muscle.searchTerms.contains { $0.lowercased().contains(text) } }
         }
     }
 

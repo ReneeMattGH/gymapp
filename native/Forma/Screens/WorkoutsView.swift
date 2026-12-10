@@ -75,9 +75,10 @@ struct WorkoutsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Spacing.lg) {
                     planStat(value: "\(plan.daysPerWeek)", label: "days / week")
-                    planStat(value: "\(plan.sessionMinutes)m", label: "per session")
+                    planStat(value: "\(plan.sessionMinutes)m", label: "session target")
                     planStat(value: "\(plan.totalExercises)", label: "exercises")
                 }
+                programmeSummary
                 if let day = todayTrainingDay {
                     PrimaryButton(title: model.activeWorkout != nil ? "Resume workout" : "Start today's session", systemImage: "play.fill") {
                         start(day)
@@ -98,6 +99,48 @@ struct WorkoutsView: View {
                     showBuilder = true
                 }
             }
+        }
+    }
+
+    /// Explains the structure, the weekly volume and the progression of the
+    /// stored plan. All text is derived from the plan itself, never from AI.
+    @ViewBuilder
+    private var programmeSummary: some View {
+        if let profile = model.profile,
+           let preferences = model.preferences,
+           let plan = model.plan {
+            let split = ProgrammeNarrative.splitSummary(profile: profile, preferences: preferences)
+            let summary = TrainingProfileSummary.make(profile: profile, preferences: preferences)
+            let volume = VolumeModel.weeklyReport(
+                days: plan.days,
+                catalog: model.exercises.isEmpty ? ExerciseCatalog.all : model.exercises,
+                summary: summary
+            )
+            let block = ProgressionPlanner.block(goal: plan.goal, experience: summary.programmingExperience)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(split.name)
+                    .font(FormaFont.bodyFont(12, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                Text(split.rationale)
+                    .font(FormaFont.bodyFont(11))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Weekly volume, direct sets: \(ProgrammeNarrative.volumeSummary(volume))")
+                    .font(FormaFont.bodyFont(11))
+                    .foregroundStyle(palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ProgrammeNarrative.progressionSummary(block))
+                    .font(FormaFont.bodyFont(11))
+                    .foregroundStyle(palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let note = summary.supervisionNote {
+                    Text(note)
+                        .font(FormaFont.bodyFont(11))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.top, Spacing.xs)
         }
     }
 
@@ -512,6 +555,18 @@ struct PlanDayDetailView: View {
                 if let error {
                     ErrorBanner(message: error)
                 }
+                if let profile = model.profile, let preferences = model.preferences {
+                    let split = ProgrammeNarrative.splitSummary(profile: profile, preferences: preferences)
+                    let purpose = ProgrammeNarrative.dayPurpose(
+                        day: day,
+                        catalog: model.exercises.isEmpty ? ExerciseCatalog.all : model.exercises,
+                        splitName: split.name
+                    )
+                    Text(purpose)
+                        .font(FormaFont.bodyFont(12))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 PrimaryButton(
                     title: model.activeWorkout != nil ? "Workout in progress" : "Start workout",
                     systemImage: "play.fill",
@@ -890,7 +945,7 @@ struct ReplaceExerciseSheet: View {
             .filter { exercise in
                 guard !text.isEmpty else { return true }
                 return exercise.name.lowercased().contains(text)
-                    || exercise.primaryMuscles.contains { $0.label.lowercased().contains(text) }
+                    || exercise.primaryMuscles.contains { muscle in muscle.searchTerms.contains { $0.lowercased().contains(text) } }
             }
             .sorted { lhs, rhs in
                 let lhsRank = alternates.contains(lhs.id) ? 0 : (lhs.primaryMuscles.contains(where: muscles.contains) ? 1 : 2)

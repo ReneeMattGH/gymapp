@@ -249,7 +249,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                 repo.savePreferences(preferences)
                 repo.setActiveProfileId(userId)
 
-                val plan = PlanGenerator.generateLocalPlan(userId, profile, preferences)
+                val plan = PlanGenerator.generateLocalPlan(userId, profile, preferences, sessions = _state.value.sessions)
                 if (plan == null) {
                     _state.update {
                         it.copy(
@@ -350,7 +350,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
         val preferences = state.preferences ?: return onDone("Finish onboarding first.")
         viewModelScope.launch {
             _state.update { it.copy(isGeneratingPlan = true, planError = null) }
-            val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises)
+            val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises, state.sessions)
             if (next == null) {
                 _state.update { it.copy(isGeneratingPlan = false, planError = "The plan could not be generated.") }
                 onDone("The plan could not be generated.")
@@ -373,7 +373,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
         val state = _state.value
         val profile = state.profile ?: return onResult(null, "Finish onboarding first.")
         val preferences = state.preferences ?: return onResult(null, "Finish onboarding first.")
-        val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises)
+        val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises, state.sessions)
             ?: return onResult(null, "The plan could not be generated.")
         val issue = PlanValidator.firstError(PlanValidator.structureIssues(next, state.exercises))
         if (issue != null) return onResult(null, issue)

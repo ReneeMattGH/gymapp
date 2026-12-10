@@ -1,0 +1,86 @@
+{
+  "_doc": "Canonical cross-platform fixtures for the programming engine. Both native/FormaTests/ProgrammeEngineTests.swift and android/app/src/test/java/com/gymapp/android/domain/ProgrammeEngineTest.kt read this file. Change it only together with docs/PROGRAMMING_ENGINE.md.",
+  "algorithmVersion": 3,
+  "scenarios": [
+    {
+      "name": "beginner-2-day-general",
+      "experience": "beginner",
+      "goals": ["general"],
+      "weekdays": [2, 5],
+      "minutes": 45,
+      "equipment": ["bodyweight", "dumbbells", "bench"],
+      "expectedSplit": "full-body-2",
+      "expectedDayKinds": ["full", "full"]
+    },
+    {
+      "name": "beginner-3-day-irregular",
+      "experience": "beginner",
+      "goals": ["general"],
+      "weekdays": [1, 2, 4],
+      "minutes": 30,
+      "equipment": ["bodyweight"],
+      "expectedSplit": "full-body-3",
+      "expectedDayKinds": ["full", "full", "full"]
+    },
+    {
+      "name": "intermediate-3-day-muscle",
+      "experience": "intermediate",
+      "goals": ["muscle-development", "general"],
+      "weekdays": [1, 3, 5],
+      "minutes": 60,
+      "equipment": ["bodyweight", "dumbbells", "barbell", "bench", "machine", "cable", "pull-up-bar"],
+      "expectedSplit": "full-body-3",
+      "expectedDayKinds": ["full", "full", "full"]
+    },
+    {
+      "name": "intermediate-4-day-strength",
+      "experience": "intermediate",
+      "goals": ["strength", "muscle-development"],
+      "weekdays": [1, 2, 4, 5],
+      "minutes": 60,
+      "equipment": ["barbell", "bench", "dumbbells", "pull-up-bar", "machine"],
+      "expectedSplit": "upper-lower-4",
+      "expectedDayKinds": ["upper", "lower", "upper", "lower"]
+    },
+    {
+      "name": "advanced-5-day-muscle",
+      "experience": "advanced",
+      "goals": ["muscle-development"],
+      "weekdays": [1, 2, 4, 5, 6],
+      "minutes": 75,
+      "equipment": ["bodyweight", "dumbbells", "barbell", "kettlebell", "resistance-band", "cable", "machine", "bench", "pull-up-bar"],
+      "expectedSplit": "upper-lower-full-5",
+      "expectedDayKinds": ["upper", "lower", "upper", "lower", "full"]
+    },
+    {
+      "name": "beginner-6-day-home",
+      "experience": "beginner",
+      "goals": ["general"],
+      "weekdays": [1, 2, 3, 4, 5, 6],
+      "minutes": 40,
+      "equipment": ["bodyweight", "resistance-band", "dumbbells"],
+      "expectedSplit": "upper-lower-6",
+      "expectedDayKinds": ["upper", "lower", "upper", "lower", "upper", "lower"]
+    },
+    {
+      "name": "advanced-6-day-push-pull-legs",
+      "experience": "advanced",
+      "goals": ["muscle-development", "strength"],
+      "weekdays": [1, 2, 3, 4, 5, 6],
+      "minutes": 60,
+      "equipment": ["bodyweight", "dumbbells", "barbell", "cable", "machine", "bench", "pull-up-bar"],
+      "expectedSplit": "push-pull-legs-6",
+      "expectedDayKinds": ["push", "pull", "legs", "push", "pull", "legs"]
+    },
+    {
+      "name": "intermediate-7-day-endurance",
+      "experience": "intermediate",
+      "goals": ["endurance"],
+      "weekdays": [1, 2, 3, 4, 5, 6, 7],
+      "minutes": 45,
+      "equipment": ["bodyweight", "dumbbells", "jump-rope", "resistance-band"],
+      "expectedSplit": "push-pull-legs-7",
+      "expectedDayKinds": ["push", "pull", "legs", "upper", "lower", "mobility", "mobility"]
+    }
+  ]
+}

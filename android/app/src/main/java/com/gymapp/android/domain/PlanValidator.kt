@@ -1,5 +1,7 @@
 package com.gymapp.android.domain
 
+import com.gymapp.android.domain.programming.ProgrammeValidator
+
 data class PlanIssue(val severity: Severity, val message: String) {
     enum class Severity { WARNING, ERROR }
 }
@@ -26,8 +28,8 @@ object PlanValidator {
                 issues.add(PlanIssue(PlanIssue.Severity.ERROR, "The session on $label has no exercises."))
                 continue
             }
-            if (day.exercises.size > 6) {
-                issues.add(PlanIssue(PlanIssue.Severity.ERROR, "The session on $label has more than six exercises."))
+            if (day.exercises.size > 7) {
+                issues.add(PlanIssue(PlanIssue.Severity.ERROR, "The session on $label has too many exercises for one visit."))
             }
             if (day.estimatedMinutes < 10 || day.estimatedMinutes > 120) {
                 issues.add(PlanIssue(PlanIssue.Severity.WARNING, "The session on $label has an unusual estimated length."))
@@ -62,58 +64,7 @@ object PlanValidator {
         profile: Profile,
         preferences: Preferences,
         catalog: List<Exercise>,
-    ): List<PlanIssue> {
-        val issues = structureIssues(plan, catalog).toMutableList()
-        val byId = catalog.associateBy { it.id }
-        val selected = preferences.workoutDays.filter { it in 1..7 }.toSet()
-        val training = plan.days.filter { !it.isRestDay }
-
-        if (selected.isNotEmpty()) {
-            val scheduled = training.mapNotNull { it.weekday }.toSet()
-            if (scheduled != selected) {
-                issues.add(PlanIssue(PlanIssue.Severity.ERROR, "The plan does not match your selected training days."))
-            }
-            if (training.size != selected.size) {
-                issues.add(
-                    PlanIssue(
-                        PlanIssue.Severity.ERROR,
-                        "The plan has ${training.size} sessions but you selected ${selected.size} days.",
-                    ),
-                )
-            }
-        }
-
-        for (day in training) {
-            val label = day.weekday?.let { "day $it" } ?: "day ${day.dayIndex + 1}"
-            if (kotlin.math.abs(day.estimatedMinutes - preferences.sessionMinutes) > 15) {
-                issues.add(
-                    PlanIssue(
-                        PlanIssue.Severity.ERROR,
-                        "The session on $label does not fit your ${preferences.sessionMinutes}-minute window.",
-                    ),
-                )
-            }
-            for (item in day.exercises) {
-                val exercise = byId[item.exerciseId] ?: continue
-                if (!PlanGenerator.equipmentAvailable(exercise, preferences.equipment)) {
-                    issues.add(
-                        PlanIssue(
-                            PlanIssue.Severity.ERROR,
-                            "“${exercise.name}” needs equipment you have not selected.",
-                        ),
-                    )
-                }
-                if (preferences.avoidExercises.contains(item.exerciseId)) {
-                    issues.add(PlanIssue(PlanIssue.Severity.ERROR, "“${exercise.name}” is on your avoid list."))
-                }
-                if (exercise.difficulty == Difficulty.ADVANCED && profile.experience == Experience.BEGINNER) {
-                    issues.add(PlanIssue(PlanIssue.Severity.WARNING, "“${exercise.name}” is advanced for a beginner."))
-                }
-            }
-        }
-
-        return issues
-    }
+    ): List<PlanIssue> = ProgrammeValidator.issues(plan, profile, preferences, catalog)
 
     fun firstError(issues: List<PlanIssue>): String? =
         issues.firstOrNull { it.severity == PlanIssue.Severity.ERROR }?.message

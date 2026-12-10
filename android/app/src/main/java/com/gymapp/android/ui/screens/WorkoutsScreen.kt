@@ -50,6 +50,10 @@ import androidx.compose.ui.unit.sp
 import com.gymapp.android.domain.Equipment
 import com.gymapp.android.domain.Exercise
 import com.gymapp.android.domain.ExerciseCatalog
+import com.gymapp.android.domain.programming.ProgrammeNarrative
+import com.gymapp.android.domain.programming.ProgressionPlanner
+import com.gymapp.android.domain.programming.TrainingProfileSummary
+import com.gymapp.android.domain.programming.VolumeModel
 import com.gymapp.android.domain.Weekday
 import com.gymapp.android.domain.WorkoutDay
 import com.gymapp.android.domain.WorkoutExercise
@@ -118,10 +122,46 @@ fun WorkoutsScreen(
         )
         startError?.let { ErrorBanner(message = it) }
 
+        val programmeProfile = state.profile
+        val programmePreferences = state.preferences
+        val programmeSummary = if (programmeProfile != null && programmePreferences != null) {
+            TrainingProfileSummary.make(programmeProfile, programmePreferences)
+        } else {
+            null
+        }
+        val split = if (programmeProfile != null && programmePreferences != null) {
+            ProgrammeNarrative.splitSummary(programmeProfile, programmePreferences)
+        } else {
+            null
+        }
+        val volumeLine = if (state.plan != null && programmeSummary != null) {
+            ProgrammeNarrative.volumeSummary(
+                VolumeModel.weeklyReport(
+                    state.plan.days,
+                    state.exercises.ifEmpty { ExerciseCatalog.all },
+                    programmeSummary,
+                ),
+            )
+        } else {
+            null
+        }
+        val progressionLine = if (state.plan != null && programmeSummary != null) {
+            ProgrammeNarrative.progressionSummary(
+                ProgressionPlanner.block(state.plan.goal, programmeSummary.programmingExperience),
+            )
+        } else {
+            null
+        }
+
         PlanCard(
             plan = state.plan,
             todayTrainingDay = todayTrainingDay,
             hasActiveWorkout = state.activeWorkout != null,
+            splitName = split?.name,
+            rationale = split?.rationale,
+            volumeLine = volumeLine,
+            progressionLine = progressionLine,
+            supervisionNote = programmeSummary?.supervisionNote,
             onStart = ::start,
             onOpenBuilder = onOpenBuilder,
         )
@@ -170,6 +210,11 @@ private fun PlanCard(
     plan: WorkoutPlan?,
     todayTrainingDay: WorkoutDay?,
     hasActiveWorkout: Boolean,
+    splitName: String?,
+    rationale: String?,
+    volumeLine: String?,
+    progressionLine: String?,
+    supervisionNote: String?,
     onStart: (WorkoutDay) -> Unit,
     onOpenBuilder: () -> Unit,
 ) {
@@ -188,8 +233,23 @@ private fun PlanCard(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
                 PlanStat(value = "${plan.daysPerWeek}", label = "days / week")
-                PlanStat(value = "${plan.sessionMinutes}m", label = "per session")
+                PlanStat(value = "${plan.sessionMinutes}m", label = "session target")
                 PlanStat(value = "${plan.totalExercises}", label = "exercises")
+            }
+            if (splitName != null) {
+                Text(splitName, style = bodyFont(12f), fontWeight = FontWeight.SemiBold, color = colors.text)
+            }
+            rationale?.let {
+                Text(it, style = bodyFont(11f), color = colors.textSecondary)
+            }
+            volumeLine?.takeIf { it.isNotEmpty() }?.let {
+                Text("Weekly volume, direct sets: $it", style = bodyFont(11f), color = colors.textTertiary)
+            }
+            progressionLine?.let {
+                Text(it, style = bodyFont(11f), color = colors.textTertiary)
+            }
+            supervisionNote?.let {
+                Text(it, style = bodyFont(11f), color = colors.textSecondary)
             }
             if (todayTrainingDay != null) {
                 PrimaryButton(
@@ -637,6 +697,20 @@ fun PlanDayScreen(
                 title = currentDay.title,
                 subtitle = "${currentDay.exercises.size} exercises · about ${currentDay.estimatedMinutes} minutes",
             )
+            val purposeProfile = state.profile
+            val purposePreferences = state.preferences
+            if (purposeProfile != null && purposePreferences != null) {
+                val splitName = ProgrammeNarrative.splitSummary(purposeProfile, purposePreferences).name
+                Text(
+                    ProgrammeNarrative.dayPurpose(
+                        currentDay,
+                        state.exercises.ifEmpty { ExerciseCatalog.all },
+                        splitName,
+                    ),
+                    style = bodyFont(12f),
+                    color = colors.textSecondary,
+                )
+            }
             error?.let { ErrorBanner(message = it) }
             PrimaryButton(
                 title = if (state.activeWorkout != null) "Workout in progress" else "Start workout",

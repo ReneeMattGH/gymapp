@@ -755,18 +755,16 @@ final class WidgetSnapshotTests: XCTestCase {
 
     func testAuthDeepLinkParsing() {
         XCTAssertEqual(
-            AuthDeepLink.parse(URL(string: "forma://auth/verify-email?token=abc123")!),
-            .verifyEmail(token: "abc123")
-        )
-        XCTAssertEqual(
             AuthDeepLink.parse(URL(string: "FORMA://Auth/Reset-Password?token=xyz789")!),
             .resetPassword(token: "xyz789")
         )
+        // Email verification is a six-digit code now, never a link.
+        XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://auth/verify-email?token=abc123")!))
     }
 
     func testAuthDeepLinkRequiresTokenAndKnownRoute() {
-        XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://auth/verify-email")!))
-        XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://auth/verify-email?token=")!))
+        XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://auth/reset-password")!))
+        XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://auth/reset-password?token=")!))
         XCTAssertNil(AuthDeepLink.parse(URL(string: "forma://today?token=abc123")!))
         XCTAssertNil(AuthDeepLink.parse(URL(string: "https://auth/reset-password?token=abc123")!))
     }

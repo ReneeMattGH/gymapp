@@ -31,39 +31,10 @@ struct AIPlanPayload: Decodable, Sendable {
 // MARK: - Generator
 
 enum PlanGenerator {
-    private static let slots: [PlanKind: [[MuscleGroup]]] = [
-        .full: [
-            [.quads, .glutes], [.chest], [.back], [.hamstrings, .glutes], [.core], [.shoulders, .arms], [.fullBody],
-        ],
-        .upper: [
-            [.chest], [.back], [.shoulders], [.arms], [.core], [.back], [.chest, .arms],
-        ],
-        .lower: [
-            [.quads], [.hamstrings, .glutes], [.glutes], [.calves], [.core], [.quads, .hamstrings],
-        ],
-        .push: [
-            [.chest], [.shoulders], [.arms], [.chest], [.core], [.shoulders],
-        ],
-        .pull: [
-            [.back], [.back], [.shoulders], [.arms], [.core], [.back],
-        ],
-        .legs: [
-            [.quads], [.hamstrings], [.glutes], [.calves], [.core], [.quads, .glutes],
-        ],
-        .mobility: [
-            [.back, .hips], [.hips], [.shoulders], [.hamstrings], [.calves], [.back],
-        ],
-    ]
-
-    private static let meta: [PlanKind: (title: String, focus: [MuscleGroup])] = [
-        .full: ("Full body", [.fullBody, .quads, .chest, .back, .core]),
-        .upper: ("Upper body", [.chest, .back, .shoulders, .arms, .core]),
-        .lower: ("Lower body", [.quads, .hamstrings, .glutes, .calves, .core]),
-        .push: ("Push", [.chest, .shoulders, .arms, .core]),
-        .pull: ("Pull", [.back, .shoulders, .arms, .core]),
-        .legs: ("Legs", [.quads, .hamstrings, .glutes, .calves, .core]),
-        .mobility: ("Mobility & recovery", [.hips, .back, .shoulders]),
-    ]
+    /// Bump when the generation rules change in a way that makes plans
+    /// incomparable across versions. Version 3 delegates programming decisions
+    /// to `ProgrammeEngine`.
+    static let algorithmVersion = ProgrammeEngine.algorithmVersion
 
     private static let restNotes = [
         "A planned rest day is part of the programme. Walk, stretch gently, or simply recover.",
@@ -124,39 +95,13 @@ enum PlanGenerator {
         exercise.equipment.allSatisfy { $0 == .bodyweight || equipment.contains($0) }
     }
 
-    private static func pickExercise(
-        slot: [MuscleGroup],
-        kind: PlanKind,
-        dayIndex: Int,
-        slotIndex: Int,
-        profile: Profile,
-        preferences: Preferences,
-        used: Set<String>
-    ) -> Exercise? {
-        let allowed = Set(allowedDifficulties(profile.experience))
-        let category: ExerciseCategory = kind == .mobility ? .mobility : .strength
-        let library = ExerciseCatalog.all
-
-        func shared(_ exercise: Exercise) -> Bool {
-            !used.contains(exercise.id)
-                && !preferences.avoidExercises.contains(exercise.id)
-                && equipmentAvailable(exercise, equipment: preferences.equipment)
-                && exercise.category == category
-                && exercise.primaryMuscles.contains(where: { slot.contains($0) })
-        }
-
-        let candidates = library.filter { shared($0) && allowed.contains($0.difficulty) }
-        let fallback = library.filter { shared($0) }
-        let pool = candidates.isEmpty ? fallback : candidates
-        guard !pool.isEmpty else { return nil }
-        return pool[(dayIndex + slotIndex) % pool.count]
-    }
-
     static func repRange(_ goal: Goal, experience: Experience) -> (min: Int, max: Int, rest: Int) {
         switch goal {
         case .strength:
             return experience == .beginner ? (8, 10, 90) : (5, 8, 120)
+        case .muscleDevelopment: return (8, 12, 90)
         case .endurance: return (12, 15, 60)
+        case .athleticConditioning: return experience == .beginner ? (8, 12, 75) : (6, 10, 75)
         case .mobility: return (8, 12, 45)
         case .consistency: return (8, 12, 75)
         case .general: return (8, 12, 90)
@@ -202,124 +147,48 @@ enum PlanGenerator {
 
     // MARK: Local plan
 
-    static func generateLocalPlan(userId: String, profile: Profile, preferences: Preferences) -> WorkoutPlan? {
-        guard !ExerciseCatalog.all.isEmpty else { return nil }
-
-        let trainingDays = max(1, min(7, preferences.workoutDays.isEmpty ? 3 : preferences.workoutDays.count))
-        let weekdays = normaliseWeekdays(preferences.workoutDays, count: trainingDays)
-        let sequence = templateSequence(trainingDays)
-        let goal = profile.goals.first ?? .general
-        let count = exerciseCount(preferences.sessionMinutes)
-        let planId = IDs.uuid()
-
-        var trainingByWeekday: [Int: (kind: PlanKind, dayIndex: Int)] = [:]
-        for (index, weekday) in weekdays.enumerated() {
-            trainingByWeekday[weekday] = (sequence.indices.contains(index) ? sequence[index] : .full, index)
-        }
-
-        var occurrences: [PlanKind: Int] = [:]
-        var days: [WorkoutDay] = []
-
-        for weekday in 1...7 {
-            guard let training = trainingByWeekday[weekday] else {
-                let note = restNotes[(weekday + days.count) % restNotes.count]
-                days.append(WorkoutDay(
-                    id: IDs.uuid(),
-                    planId: planId,
-                    dayIndex: weekday - 1,
-                    weekday: weekday,
-                    title: "Recovery",
-                    focus: [],
-                    estimatedMinutes: 0,
-                    warmup: [],
-                    cooldown: [],
-                    isRestDay: true,
-                    restNote: note,
-                    exercises: []
-                ))
-                continue
-            }
-
-            let kind = training.kind
-            let meta = Self.meta[kind] ?? ("Training", [])
-            var usedToday = Set<String>()
-            var exercises: [WorkoutExercise] = []
-            let range = repRange(goal, experience: profile.experience)
-            let occurrence = occurrences[kind, default: 0]
-            occurrences[kind] = occurrence + 1
-            let repeats = sequence.filter { $0 == kind }.count > 1
-            let kindSlots = slots[kind] ?? []
-
-            for slotIndex in 0..<min(count, kindSlots.count) {
-                guard let exercise = pickExercise(
-                    slot: kindSlots[slotIndex],
-                    kind: kind,
-                    dayIndex: training.dayIndex,
-                    slotIndex: slotIndex,
-                    profile: profile,
-                    preferences: preferences,
-                    used: usedToday
-                ) else { continue }
-                usedToday.insert(exercise.id)
-                exercises.append(WorkoutExercise(
-                    id: IDs.uuid(),
-                    dayId: "",
-                    exerciseId: exercise.id,
-                    position: exercises.count,
-                    sets: setCount(profile.experience, index: slotIndex),
-                    repsMin: kind == .mobility ? 5 : range.min,
-                    repsMax: kind == .mobility ? 8 : range.max,
-                    restSeconds: kind == .mobility ? 30 : range.rest,
-                    notes: kind == .mobility
-                        ? "Move slowly and breathe. Hold or flow through a comfortable range."
-                        : (slotIndex == 0 ? "Leave one or two reps in reserve on the final set." : nil)
-                ))
-            }
-
-            let dayId = IDs.uuid()
-            let title = repeats ? "\(meta.title) · \(String(UnicodeScalar(65 + occurrence)!))" : meta.title
-            days.append(WorkoutDay(
-                id: dayId,
-                planId: planId,
-                dayIndex: weekday - 1,
-                weekday: weekday,
-                title: title,
-                focus: meta.focus,
-                estimatedMinutes: min(preferences.sessionMinutes, 8 + exercises.count * 6 + 4),
-                warmup: warmup(kind),
-                cooldown: cooldown(kind),
-                isRestDay: false,
-                restNote: nil,
-                exercises: exercises.enumerated().map { index, item in
-                    var copy = item
-                    copy.dayId = dayId
-                    copy.position = index
-                    return copy
-                }
-            ))
-        }
-
-        let baseName: String
-        switch profile.experience {
-        case .beginner: baseName = "Foundation"
-        case .intermediate: baseName = "Momentum"
-        case .advanced: baseName = "Apex"
-        }
-
-        return WorkoutPlan(
-            id: planId,
+    static func generateLocalPlan(
+        userId: String,
+        profile: Profile,
+        preferences: Preferences,
+        sessions: [WorkoutSession] = []
+    ) -> WorkoutPlan? {
+        generateProgramme(
             userId: userId,
-            name: "\(baseName) · \(trainingDays) day\(trainingDays == 1 ? "" : "s")",
-            goal: goal,
-            experience: profile.experience,
-            daysPerWeek: trainingDays,
-            sessionMinutes: preferences.sessionMinutes,
-            equipment: preferences.equipment,
-            source: .onDevice,
-            createdAt: StoredTimestamp.now(),
-            days: days
-        )
+            profile: profile,
+            preferences: preferences,
+            sessions: sessions
+        )?.plan
     }
+
+    /// Full engine output: validated plan, split choice, weekly volume and the
+    /// multi-week progression block. Callers that only need the plan use
+    /// `generateLocalPlan`.
+    static func generateProgramme(
+        userId: String,
+        profile: Profile,
+        preferences: Preferences,
+        catalog: [Exercise] = ExerciseCatalog.all,
+        sessions: [WorkoutSession] = [],
+        now: Date = Date()
+    ) -> GeneratedProgramme? {
+        guard let programme = ProgrammeEngine.build(
+            userId: userId,
+            profile: profile,
+            preferences: preferences,
+            catalog: catalog,
+            sessions: sessions,
+            now: now
+        ) else { return nil }
+        // A programme that fails validation is never handed to the user.
+        guard programme.errors.isEmpty else { return nil }
+        return programme
+    }
+
+    // MARK: Legacy rule helpers
+    //
+    // Kept because the exercise service and older tests use them; the engine
+    // above owns the actual programming rules now.
 
     // MARK: AI plan validation
 
@@ -429,6 +298,7 @@ enum PlanGenerator {
             ? String(trimmedName!.prefix(60))
             : "\((profile.experience == .beginner ? "Foundation" : "Momentum")) · \(trainingDays) days"
 
+        let createdAt = StoredTimestamp.now()
         return WorkoutPlan(
             id: planId,
             userId: userId,
@@ -439,8 +309,11 @@ enum PlanGenerator {
             sessionMinutes: preferences.sessionMinutes,
             equipment: preferences.equipment,
             source: .ai,
-            createdAt: StoredTimestamp.now(),
-            days: days
+            createdAt: createdAt,
+            days: days,
+            algorithmVersion: algorithmVersion,
+            generatedAt: createdAt,
+            status: .active
         )
     }
 
