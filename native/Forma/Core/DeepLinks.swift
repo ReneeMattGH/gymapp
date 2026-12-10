@@ -40,10 +40,9 @@ enum AppDeepLink: Equatable {
     }
 }
 
-/// Links delivered by the Forma backend's emails. They carry a one-time token,
-/// so they are handled before navigation parsing.
+/// Password-reset links delivered by the Forma backend's email. Email
+/// verification is a six-digit code entered in the app, not a link.
 enum AuthDeepLink: Equatable {
-    case verifyEmail(token: String)
     case resetPassword(token: String)
 
     static func parse(_ url: URL) -> AuthDeepLink? {
@@ -57,8 +56,6 @@ enum AuthDeepLink: Equatable {
             !token.isEmpty else { return nil }
 
         switch (host, path) {
-        case ("auth", ["verify-email"]):
-            return .verifyEmail(token: token)
         case ("auth", ["reset-password"]):
             return .resetPassword(token: token)
         default:

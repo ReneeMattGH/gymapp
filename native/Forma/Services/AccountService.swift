@@ -9,23 +9,37 @@ struct AccountUser: Codable, Equatable, Sendable {
 
 struct AccountRegistration: Sendable {
     let user: AccountUser
-    /// Whether the backend actually handed the confirmation email to its mail
-    /// service, so the UI can say "check your inbox" without guessing.
-    let verificationEmailSent: Bool
+    /// Whether the backend accepted the message for delivery, so the UI can say
+    /// "check your inbox" without guessing.
+    let otpSent: Bool
+    let resendAfterSeconds: Int
+    let expiresInSeconds: Int
+}
+
+struct OtpResendResult: Sendable {
+    let accepted: Bool
+    let resendAfterSeconds: Int
 }
 
 private struct AuthEnvelope: Decodable {
     let user: AccountUser
     let tokens: AuthTokens
-    let emailVerificationSent: Bool?
+}
+
+private struct RegistrationEnvelope: Decodable {
+    let user: AccountUser
+    let otpSent: Bool
+    let resendAfterSeconds: Int
+    let expiresInSeconds: Int
+}
+
+private struct ResendOtpEnvelope: Decodable {
+    let status: String
+    let resendAfterSeconds: Int
 }
 
 private struct UserEnvelope: Decodable {
     let user: AccountUser
-}
-
-private struct SentEnvelope: Decodable {
-    let sent: Bool
 }
 
 /// The remote account on the Forma backend. It is deliberately separate from the
@@ -88,17 +102,46 @@ actor AccountService: AuthProviding {
         _ = try await register(name: name, email: email, password: password)
     }
 
+    /// Creates the account but does not sign in: the backend issues tokens only
+    /// after the six-digit code has been verified.
     func register(name: String, email: String, password: String) async throws -> AccountRegistration {
         let request = try APIRequest.post(
             "api/v1/auth/register",
             body: ["email": email, "password": password, "displayName": name],
             authenticated: false
         )
-        let response: AuthEnvelope = try await client.send(request)
-        await adopt(response)
+        let response: RegistrationEnvelope = try await client.send(request)
         return AccountRegistration(
             user: response.user,
-            verificationEmailSent: response.emailVerificationSent ?? false
+            otpSent: response.otpSent,
+            resendAfterSeconds: response.resendAfterSeconds,
+            expiresInSeconds: response.expiresInSeconds
+        )
+    }
+
+    /// Exchanges the emailed code for a session. The tokens are stored in the
+    /// Keychain only after the backend confirms the code.
+    func verifyOtp(email: String, code: String) async throws -> AccountUser {
+        let request = try APIRequest.post(
+            "api/v1/auth/verify-otp",
+            body: ["email": email, "code": code],
+            authenticated: false
+        )
+        let response: AuthEnvelope = try await client.send(request)
+        await adopt(response)
+        return response.user
+    }
+
+    func resendOtp(email: String) async throws -> OtpResendResult {
+        let request = try APIRequest.post(
+            "api/v1/auth/resend-otp",
+            body: ["email": email],
+            authenticated: false
+        )
+        let response: ResendOtpEnvelope = try await client.send(request)
+        return OtpResendResult(
+            accepted: response.status == "accepted",
+            resendAfterSeconds: response.resendAfterSeconds
         )
     }
 
@@ -135,32 +178,6 @@ actor AccountService: AuthProviding {
         await client.clearTokens()
         cachedUser = nil
         broadcast(nil)
-    }
-
-    // MARK: - Email confirmation
-
-    func verifyEmail(token: String) async throws {
-        let request = try APIRequest.post(
-            "api/v1/auth/verify-email",
-            body: ["token": token],
-            authenticated: false
-        )
-        try await client.sendNoContent(request)
-        if let user = cachedUser {
-            let updated = AccountUser(
-                id: user.id,
-                email: user.email,
-                displayName: user.displayName,
-                emailVerified: true
-            )
-            cachedUser = updated
-            broadcast(appUser(updated))
-        }
-    }
-
-    func resendVerification() async throws -> Bool {
-        let response: SentEnvelope = try await client.send(.post("api/v1/auth/resend-verification"))
-        return response.sent
     }
 
     // MARK: - Password reset completion

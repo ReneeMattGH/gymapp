@@ -14,6 +14,7 @@ const REQUIRED_TABLES = [
   'users',
   'sessions',
   'refresh_tokens',
+  'email_otp_challenges',
   'community_profiles',
   'community_preferences',
   'gyms',
@@ -55,6 +56,8 @@ export async function verifySchema(pool: Pool): Promise<string[]> {
 
   const requiredColumns: Array<[table: string, column: string]> = [
     ['sessions', 'access_expires_at'],
+    ['email_otp_challenges', 'attempts'],
+    ['email_otp_challenges', 'invalidated_at'],
     ['gyms', 'provider_id'],
     ['gym_memberships', 'is_primary'],
     ['community_preferences', 'global_discovery'],

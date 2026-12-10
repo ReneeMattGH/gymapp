@@ -7,8 +7,9 @@ export class AppError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = 'AppError';
   }
 }
@@ -20,8 +21,10 @@ export const forbidden = (message = 'You cannot perform this action.') =>
   new AppError(403, 'forbidden', message);
 export const notFound = (message = 'Not found.') => new AppError(404, 'not_found', message);
 export const conflict = (code: string, message: string) => new AppError(409, code, message);
-export const serviceUnavailable = (code: string, message: string) =>
-  new AppError(503, code, message);
+export const tooManyRequests = (code: string, message: string) =>
+  new AppError(429, code, message);
+export const serviceUnavailable = (code: string, message: string, cause?: unknown) =>
+  new AppError(503, code, message, cause === undefined ? undefined : { cause });
 
 /** Wraps an async handler so rejected promises reach the error middleware. */
 export function asyncHandler(

@@ -41,10 +41,12 @@ export function attachCommunityRealtime(options: {
       const result = await pool.query<{ user_id: string }>(
         `SELECT s.user_id
            FROM sessions s
+           JOIN users u ON u.id = s.user_id
           WHERE s.access_token_hash = $1
             AND s.revoked_at IS NULL
             AND s.access_expires_at > now()
-            AND s.expires_at > now()`,
+            AND s.expires_at > now()
+            AND u.email_verified_at IS NOT NULL`,
         [tokenHash],
       );
       const userId = result.rows[0]?.user_id;
@@ -72,7 +74,14 @@ export function attachCommunityRealtime(options: {
     const recheck = setInterval(() => {
       void pool
         .query(
-          'SELECT 1 FROM sessions WHERE access_token_hash = $1 AND revoked_at IS NULL AND access_expires_at > now() AND expires_at > now()',
+          `SELECT 1
+             FROM sessions s
+             JOIN users u ON u.id = s.user_id
+            WHERE s.access_token_hash = $1
+              AND s.revoked_at IS NULL
+              AND s.access_expires_at > now()
+              AND s.expires_at > now()
+              AND u.email_verified_at IS NOT NULL`,
           [socket.data.tokenHash as string],
         )
         .then((result) => {

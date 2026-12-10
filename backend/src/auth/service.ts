@@ -1,7 +1,15 @@
+import { randomInt } from 'node:crypto';
 import type { Logger } from 'pino';
 import type { Pool, PoolClient } from 'pg';
 import type { Config } from '../config.js';
-import { conflict, serviceUnavailable, unauthorized } from '../errors.js';
+import {
+  AppError,
+  badRequest,
+  conflict,
+  serviceUnavailable,
+  tooManyRequests,
+  unauthorized,
+} from '../errors.js';
 import type { Mailer } from './mailer.js';
 import { hashPassword, verifyAgainstDummy, verifyPassword } from './passwords.js';
 import { generateToken, hashToken } from './tokens.js';
@@ -25,6 +33,23 @@ export interface AuthResult {
   tokens: AuthTokens;
 }
 
+export interface OtpDelivery {
+  resendAfterSeconds: number;
+  expiresInSeconds: number;
+}
+
+export interface RegistrationResult {
+  user: PublicUser;
+  otpSent: boolean;
+  resendAfterSeconds: number;
+  expiresInSeconds: number;
+}
+
+export interface ResendOtpResult {
+  status: 'accepted';
+  resendAfterSeconds: number;
+}
+
 interface UserRow {
   id: string;
   email: string;
@@ -33,7 +58,16 @@ interface UserRow {
   email_verified_at: Date | null;
 }
 
-const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+interface OtpRow {
+  id: string;
+  code_hash: string;
+  attempts: number;
+  max_attempts: number;
+  expires_at: Date;
+  consumed_at: Date | null;
+  invalidated_at: Date | null;
+}
+
 const RESET_TTL_MS = 60 * 60 * 1000;
 
 function toPublicUser(row: UserRow): PublicUser {
@@ -51,6 +85,23 @@ function normalizeEmail(email: string): string {
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === '23505';
+}
+
+/** Six digits, uniformly distributed, including leading zeros. */
+function generateOtpCode(): string {
+  return randomInt(0, 1_000_000).toString().padStart(6, '0');
+}
+
+function invalidOtp(): AppError {
+  return badRequest('invalid_otp', 'That code is incorrect or has expired. Try again.');
+}
+
+function emailNotVerified(): AppError {
+  return new AppError(
+    403,
+    'email_not_verified',
+    'Confirm your email address with the six-digit code before signing in.',
+  );
 }
 
 export function createAuthService(options: {
@@ -87,25 +138,113 @@ export function createAuthService(options: {
     };
   }
 
-  async function sendVerification(user: UserRow): Promise<boolean> {
-    if (!mailer.configured) return false;
-    const token = generateToken();
-    await pool.query(
-      `INSERT INTO email_verifications (user_id, token_hash, expires_at)
-       VALUES ($1, $2, $3)`,
-      [user.id, hashToken(token), new Date(Date.now() + VERIFICATION_TTL_MS)],
+  async function findUserByEmail(email: string): Promise<UserRow | undefined> {
+    const found = await pool.query<UserRow>(
+      `SELECT id, email, password_hash, display_name, email_verified_at
+       FROM users WHERE lower(email) = $1`,
+      [normalizeEmail(email)],
     );
-    await mailer.send({
-      to: user.email,
-      subject: 'Confirm your Forma email',
-      text: [
-        'Open this link in Forma to confirm your email address:',
-        `${config.appLinkBase}/verify-email?token=${token}`,
-        '',
-        'The link expires in 24 hours. If you did not create a Forma account, ignore this message.',
-      ].join('\n'),
-    });
-    return true;
+    return found.rows[0];
+  }
+
+  /**
+   * Issues a fresh code, invalidating every earlier live code. Enforces the
+   * per-account cooldown and the hourly send ceiling before doing any work.
+   */
+  async function issueOtp(user: UserRow): Promise<OtpDelivery> {
+    if (!mailer.configured) {
+      throw serviceUnavailable(
+        'email_delivery_unconfigured',
+        'Email delivery is not configured on this server, so no code was sent.',
+      );
+    }
+    const cooldown = config.otpResendCooldownSeconds;
+    const recent = await pool.query<{ created_at: Date; total: string }>(
+      `SELECT created_at,
+              (SELECT count(*)::text FROM email_otp_challenges
+                WHERE user_id = $1 AND created_at > now() - interval '1 hour') AS total
+         FROM email_otp_challenges
+        WHERE user_id = $1
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [user.id],
+    );
+    const latest = recent.rows[0];
+    if (latest) {
+      const elapsedSeconds = (Date.now() - latest.created_at.getTime()) / 1000;
+      if (elapsedSeconds < cooldown) {
+        const retryAfter = Math.max(1, Math.ceil(cooldown - elapsedSeconds));
+        throw tooManyRequests(
+          'otp_cooldown',
+          `Wait ${retryAfter} seconds before requesting another code.`,
+        );
+      }
+      if (Number(latest.total) >= config.otpMaxSendsPerHour) {
+        throw tooManyRequests(
+          'otp_rate_limited',
+          'Too many codes were requested for this account. Try again later.',
+        );
+      }
+    }
+
+    const code = generateOtpCode();
+    const codeHash = await hashPassword(code);
+    const expiresAt = new Date(Date.now() + config.otpTtlMinutes * 60_000);
+
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `UPDATE email_otp_challenges
+            SET invalidated_at = now()
+          WHERE user_id = $1 AND consumed_at IS NULL AND invalidated_at IS NULL`,
+        [user.id],
+      );
+      await client.query(
+        `INSERT INTO email_otp_challenges
+           (user_id, code_hash, max_attempts, expires_at)
+         VALUES ($1, $2, $3, $4)`,
+        [user.id, codeHash, config.otpMaxAttempts, expiresAt],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if (isUniqueViolation(error)) {
+        throw tooManyRequests('otp_cooldown', 'A code was just sent. Wait a moment and try again.');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+
+    try {
+      await mailer.send({
+        to: user.email,
+        subject: 'Your Forma verification code',
+        text: [
+          `Your Forma verification code is ${code}.`,
+          '',
+          `Enter it in the app. The code expires in ${config.otpTtlMinutes} minutes and can be used once.`,
+          'If you did not try to create a Forma account, you can ignore this email.',
+        ].join('\n'),
+      });
+    } catch (error) {
+      await pool
+        .query(
+          `UPDATE email_otp_challenges
+              SET invalidated_at = now()
+            WHERE user_id = $1 AND consumed_at IS NULL AND invalidated_at IS NULL`,
+          [user.id],
+        )
+        .catch(() => undefined);
+      logger.warn({ err: error, userId: user.id }, 'verification code could not be sent');
+      throw error;
+    }
+
+    return {
+      resendAfterSeconds: cooldown,
+      expiresInSeconds: config.otpTtlMinutes * 60,
+    };
   }
 
   return {
@@ -113,10 +252,11 @@ export function createAuthService(options: {
       email: string;
       password: string;
       displayName?: string | undefined;
-    }): Promise<AuthResult & { emailVerificationSent: boolean }> {
+    }): Promise<RegistrationResult> {
       const email = normalizeEmail(input.email);
       const passwordHash = await hashPassword(input.password);
       const client = await pool.connect();
+      let user: UserRow;
       try {
         await client.query('BEGIN');
         const inserted = await client.query<UserRow>(
@@ -125,19 +265,10 @@ export function createAuthService(options: {
            RETURNING id, email, password_hash, display_name, email_verified_at`,
           [email, passwordHash, input.displayName?.trim() || null],
         );
-        const user = inserted.rows[0]!;
-        const tokens = await issueSession(client, user.id);
+        user = inserted.rows[0]!;
         await client.query('COMMIT');
-
-        let emailVerificationSent = false;
-        try {
-          emailVerificationSent = await sendVerification(user);
-        } catch (error) {
-          logger.warn({ err: error, userId: user.id }, 'verification email could not be sent');
-        }
-        return { user: toPublicUser(user), tokens, emailVerificationSent };
       } catch (error) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => undefined);
         if (isUniqueViolation(error)) {
           throw conflict('email_taken', 'An account with that email already exists.');
         }
@@ -145,22 +276,33 @@ export function createAuthService(options: {
       } finally {
         client.release();
       }
+
+      try {
+        const delivery = await issueOtp(user);
+        return { user: toPublicUser(user), otpSent: true, ...delivery };
+      } catch (error) {
+        // The account was created but the code never reached the user. Remove
+        // the unverified row so the same address can be registered again.
+        await pool
+          .query('DELETE FROM users WHERE id = $1 AND email_verified_at IS NULL', [user.id])
+          .catch((cleanupError: unknown) => {
+            logger.error({ err: cleanupError, userId: user.id }, 'could not roll back registration');
+          });
+        throw error;
+      }
     },
 
     async login(input: { email: string; password: string }): Promise<AuthResult> {
-      const email = normalizeEmail(input.email);
-      const found = await pool.query<UserRow>(
-        `SELECT id, email, password_hash, display_name, email_verified_at
-         FROM users WHERE lower(email) = $1`,
-        [email],
-      );
-      const user = found.rows[0];
+      const user = await findUserByEmail(input.email);
       if (!user) {
         await verifyAgainstDummy(input.password);
         throw unauthorized('Incorrect email or password.');
       }
       if (!(await verifyPassword(user.password_hash, input.password))) {
         throw unauthorized('Incorrect email or password.');
+      }
+      if (!user.email_verified_at) {
+        throw emailNotVerified();
       }
       const client = await pool.connect();
       try {
@@ -174,6 +316,130 @@ export function createAuthService(options: {
       } finally {
         client.release();
       }
+    },
+
+    /**
+     * Exchanges a six-digit code for a session. The code is compared against an
+     * Argon2 hash, counted before comparison, and consumed atomically so two
+     * concurrent requests cannot both succeed.
+     */
+    async verifyOtp(input: { email: string; code: string }): Promise<AuthResult> {
+      const user = await findUserByEmail(input.email);
+      if (!user) {
+        await verifyAgainstDummy(input.code);
+        throw invalidOtp();
+      }
+      if (user.email_verified_at) {
+        // Deliberately indistinguishable from a bad code: the endpoint must not
+        // reveal whether an address exists or is already verified.
+        throw invalidOtp();
+      }
+
+      const client = await pool.connect();
+      let settled = false;
+      try {
+        await client.query('BEGIN');
+        const found = await client.query<OtpRow>(
+          `SELECT id, code_hash, attempts, max_attempts, expires_at, consumed_at, invalidated_at
+             FROM email_otp_challenges
+            WHERE user_id = $1 AND consumed_at IS NULL AND invalidated_at IS NULL
+            ORDER BY created_at DESC
+            LIMIT 1
+            FOR UPDATE`,
+          [user.id],
+        );
+        const challenge = found.rows[0];
+        if (!challenge) {
+          await client.query('ROLLBACK');
+          settled = true;
+          throw invalidOtp();
+        }
+        if (challenge.attempts >= challenge.max_attempts) {
+          await client.query(
+            'UPDATE email_otp_challenges SET invalidated_at = now() WHERE id = $1',
+            [challenge.id],
+          );
+          await client.query('COMMIT');
+          settled = true;
+          throw badRequest('otp_attempts_exceeded', 'Too many incorrect codes. Request a new one.');
+        }
+        if (challenge.expires_at.getTime() <= Date.now()) {
+          await client.query(
+            'UPDATE email_otp_challenges SET invalidated_at = now() WHERE id = $1',
+            [challenge.id],
+          );
+          await client.query('COMMIT');
+          settled = true;
+          throw badRequest('otp_expired', 'That code has expired. Request a new one.');
+        }
+
+        const attempts = challenge.attempts + 1;
+        if (!(await verifyPassword(challenge.code_hash, input.code))) {
+          const exhausted = attempts >= challenge.max_attempts;
+          await client.query(
+            `UPDATE email_otp_challenges
+                SET attempts = $2,
+                    invalidated_at = CASE WHEN $3 THEN now() ELSE invalidated_at END
+              WHERE id = $1`,
+            [challenge.id, attempts, exhausted],
+          );
+          await client.query('COMMIT');
+          settled = true;
+          if (exhausted) {
+            throw badRequest('otp_attempts_exceeded', 'Too many incorrect codes. Request a new one.');
+          }
+          throw invalidOtp();
+        }
+
+        await client.query(
+          'UPDATE email_otp_challenges SET attempts = $2, consumed_at = now() WHERE id = $1',
+          [challenge.id, attempts],
+        );
+        await client.query(
+          'UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = $1',
+          [user.id],
+        );
+        const tokens = await issueSession(client, user.id);
+        await client.query('COMMIT');
+        settled = true;
+        return {
+          user: {
+            id: user.id,
+            email: user.email,
+            displayName: user.display_name,
+            emailVerified: true,
+          },
+          tokens,
+        };
+      } catch (error) {
+        if (!settled) await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async resendOtp(email: string): Promise<ResendOtpResult> {
+      if (!mailer.configured) {
+        throw serviceUnavailable(
+          'email_delivery_unconfigured',
+          'Email delivery is not configured on this server, so no code was sent.',
+        );
+      }
+      const user = await findUserByEmail(email);
+      // Unknown and already-verified addresses get the same accepted response so
+      // the endpoint cannot be used to enumerate accounts.
+      if (!user || user.email_verified_at) {
+        return {
+          status: 'accepted',
+          resendAfterSeconds: config.otpResendCooldownSeconds,
+        };
+      }
+      await issueOtp(user);
+      return {
+        status: 'accepted',
+        resendAfterSeconds: config.otpResendCooldownSeconds,
+      };
     },
 
     async refresh(refreshToken: string): Promise<AuthTokens> {
@@ -383,12 +649,7 @@ export function createAuthService(options: {
           'Password reset needs email delivery, which is not configured on this server.',
         );
       }
-      const found = await pool.query<UserRow>(
-        `SELECT id, email, password_hash, display_name, email_verified_at
-         FROM users WHERE lower(email) = $1`,
-        [normalizeEmail(email)],
-      );
-      const user = found.rows[0];
+      const user = await findUserByEmail(email);
       if (!user) return;
       const token = generateToken();
       await pool.query(
@@ -444,54 +705,6 @@ export function createAuthService(options: {
       } finally {
         client.release();
       }
-    },
-
-    async verifyEmail(token: string): Promise<void> {
-      const invalid = unauthorized('This confirmation link is invalid or has expired.');
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const found = await client.query<{ id: string; user_id: string; expires_at: Date; consumed_at: Date | null }>(
-          `SELECT id, user_id, expires_at, consumed_at FROM email_verifications
-           WHERE token_hash = $1 FOR UPDATE`,
-          [hashToken(token)],
-        );
-        const verification = found.rows[0];
-        if (!verification || verification.consumed_at || verification.expires_at.getTime() <= Date.now()) {
-          await client.query('ROLLBACK');
-          throw invalid;
-        }
-        await client.query('UPDATE email_verifications SET consumed_at = now() WHERE id = $1', [
-          verification.id,
-        ]);
-        await client.query(
-          'UPDATE users SET email_verified_at = now(), updated_at = now() WHERE id = $1',
-          [verification.user_id],
-        );
-        await client.query('COMMIT');
-      } catch (error) {
-        await client.query('ROLLBACK').catch(() => undefined);
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
-
-    async resendVerification(userId: string): Promise<{ sent: boolean }> {
-      if (!mailer.configured) {
-        throw serviceUnavailable(
-          'email_delivery_unconfigured',
-          'Email delivery is not configured on this server, so no message was sent.',
-        );
-      }
-      const result = await pool.query<UserRow>(
-        'SELECT id, email, password_hash, display_name, email_verified_at FROM users WHERE id = $1',
-        [userId],
-      );
-      const user = result.rows[0];
-      if (!user) throw unauthorized();
-      if (user.email_verified_at) return { sent: false };
-      return { sent: await sendVerification(user) };
     },
   };
 }

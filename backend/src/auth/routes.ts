@@ -24,7 +24,12 @@ const refreshSchema = z.object({
   refreshToken: z.string().min(20).max(500),
 });
 
-const tokenSchema = z.object({ token: z.string().min(20).max(500) });
+const otpEmailSchema = z.object({ email: emailSchema });
+
+const verifyOtpSchema = z.object({
+  email: emailSchema,
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit code.'),
+});
 
 const resetSchema = z.object({
   token: z.string().min(20).max(500),
@@ -46,6 +51,11 @@ export function createAuthRouter(options: {
 }): Router {
   const { service, requireAuth, sensitiveLimiter } = options;
   const router = Router();
+
+  router.use((_req, res, next) => {
+    res.setHeader('cache-control', 'no-store');
+    next();
+  });
 
   router.post(
     '/register',
@@ -94,21 +104,21 @@ export function createAuthRouter(options: {
   );
 
   router.post(
-    '/verify-email',
+    '/verify-otp',
     sensitiveLimiter,
     asyncHandler(async (req, res) => {
-      const { token } = tokenSchema.parse(req.body);
-      await service.verifyEmail(token);
-      res.json({ verified: true });
+      const { email, code } = verifyOtpSchema.parse(req.body);
+      const result = await service.verifyOtp({ email, code });
+      res.json({ ...result, verified: true });
     }),
   );
 
   router.post(
-    '/resend-verification',
-    requireAuth,
+    '/resend-otp',
     sensitiveLimiter,
     asyncHandler(async (req, res) => {
-      const result = await service.resendVerification(req.auth!.userId);
+      const { email } = otpEmailSchema.parse(req.body);
+      const result = await service.resendOtp(email);
       res.status(202).json(result);
     }),
   );

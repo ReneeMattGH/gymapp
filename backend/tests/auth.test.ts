@@ -8,14 +8,23 @@ import { createPool, type Pool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createMailer, type Mailer, type OutboundMail } from '../src/auth/mailer.js';
 import { createAuthService } from '../src/auth/service.js';
+import { generateToken, hashToken } from '../src/auth/tokens.js';
 import { createCommunityService, noRealtime } from '../src/community/service.js';
 import { createApp } from '../src/http/app.js';
 
 class RecordingMailer implements Mailer {
   readonly configured = true;
+  readonly provider = 'smtp' as const;
   readonly sent: OutboundMail[] = [];
   async send(mail: OutboundMail): Promise<void> {
     this.sent.push(mail);
+  }
+  lastCode(): string {
+    const mail = this.sent.at(-1);
+    assert.ok(mail, 'expected an email to have been sent');
+    const match = mail.text.match(/\b(\d{6})\b/);
+    assert.ok(match, 'expected a six-digit code in the email');
+    return match[1]!;
   }
   lastToken(): string {
     const mail = this.sent.at(-1);
@@ -38,11 +47,11 @@ describe('auth API', () => {
     LOG_LEVEL: 'silent',
   });
 
-  function buildApp(mailer: Mailer): Express {
+  function buildApp(mailer: Mailer, config: Config = baseConfig): Express {
     const logger = createLogger('silent');
-    const auth = createAuthService({ pool, config: baseConfig, mailer, logger });
-    const community = createCommunityService({ pool, config: baseConfig, logger, realtime: noRealtime });
-    return createApp({ config: baseConfig, pool, logger, auth, community });
+    const auth = createAuthService({ pool, config, mailer, logger });
+    const community = createCommunityService({ pool, config, logger, realtime: noRealtime });
+    return createApp({ config, pool, logger, auth, community, mailer });
   }
 
   before(async () => {
@@ -63,38 +72,129 @@ describe('auth API', () => {
 
   const credentials = { email: 'matt@example.com', password: 'correct horse battery' };
 
-  it('reports health with a live database', async () => {
+  function differentCode(code: string, offset = 1): string {
+    return String((Number(code) + offset) % 1_000_000).padStart(6, '0');
+  }
+
+  async function register(
+    email = credentials.email,
+    password = credentials.password,
+  ): Promise<request.Response> {
+    return request(app).post('/api/v1/auth/register').send({ email, password });
+  }
+
+  async function verify(email: string, code: string): Promise<request.Response> {
+    return request(app).post('/api/v1/auth/verify-otp').send({ email, code });
+  }
+
+  interface VerifiedAccount {
+    userId: string;
+    email: string;
+    accessToken: string;
+    refreshToken: string;
+  }
+
+  async function registerVerified(
+    email = credentials.email,
+    password = credentials.password,
+  ): Promise<VerifiedAccount> {
+    const registration = await register(email, password);
+    assert.equal(registration.status, 201, registration.text);
+    const code = recordingMailer.lastCode();
+    const verified = await verify(email, code);
+    assert.equal(verified.status, 200, verified.text);
+    return {
+      userId: verified.body.user.id,
+      email,
+      accessToken: verified.body.tokens.accessToken,
+      refreshToken: verified.body.tokens.refreshToken,
+    };
+  }
+
+  async function insertUnverifiedSession(userId: string): Promise<string> {
+    const token = generateToken();
+    await pool.query(
+      `INSERT INTO sessions (user_id, access_token_hash, access_expires_at, expires_at)
+       VALUES ($1, $2, now() + interval '1 hour', now() + interval '1 day')`,
+      [userId, hashToken(token)],
+    );
+    return token;
+  }
+
+  it('reports health with a live database and configured email', async () => {
     const response = await request(app).get('/health');
     assert.equal(response.status, 200);
     assert.equal(response.body.status, 'ok');
     assert.equal(response.body.database, 'up');
+    assert.equal(response.body.email.configured, true);
+    assert.equal(response.body.email.provider, 'smtp');
   });
 
-  it('registers, issues tokens and serves the account', async () => {
-    const response = await request(app).post('/api/v1/auth/register').send(credentials);
-    assert.equal(response.status, 201);
+  it('reports degraded health in production when email is not configured', async () => {
+    const productionConfig = loadConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: baseConfig.databaseUrl,
+      LOG_LEVEL: 'silent',
+    });
+    const productionApp = buildApp(silentMailer, productionConfig);
+    const response = await request(productionApp).get('/health');
+    assert.equal(response.status, 503);
+    assert.equal(response.body.status, 'degraded');
+    assert.equal(response.body.database, 'up');
+    assert.equal(response.body.email.configured, false);
+  });
+
+  it('registers without a session, emails a code and only signs in after verification', async () => {
+    const response = await register();
+    assert.equal(response.status, 201, response.text);
     assert.equal(response.body.user.email, credentials.email);
     assert.equal(response.body.user.emailVerified, false);
-    assert.equal(response.body.emailVerificationSent, true);
-    assert.ok(response.body.tokens.accessToken);
-    assert.ok(response.body.tokens.refreshToken);
+    assert.equal(response.body.otpSent, true);
+    assert.equal(response.body.tokens, undefined, 'an unverified account must not get tokens');
+    assert.equal(response.body.resendAfterSeconds, baseConfig.otpResendCooldownSeconds);
+    assert.equal(response.body.expiresInSeconds, baseConfig.otpTtlMinutes * 60);
+
+    const code = recordingMailer.lastCode();
+    assert.match(code, /^\d{6}$/);
+    assert.ok(
+      !JSON.stringify(response.body).includes(code),
+      'the API response must never contain the code',
+    );
+
+    const blockedLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send(credentials);
+    assert.equal(blockedLogin.status, 403);
+    assert.equal(blockedLogin.body.error.code, 'email_not_verified');
+
+    const verified = await verify(credentials.email, code);
+    assert.equal(verified.status, 200, verified.text);
+    assert.equal(verified.body.verified, true);
+    assert.equal(verified.body.user.emailVerified, true);
+    assert.ok(verified.body.tokens.accessToken);
 
     const me = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${response.body.tokens.accessToken}`);
+      .set('authorization', `Bearer ${verified.body.tokens.accessToken}`);
     assert.equal(me.status, 200);
-    assert.equal(me.body.user.id, response.body.user.id);
+    assert.equal(me.body.user.id, verified.body.user.id);
+    assert.equal(me.body.user.emailVerified, true);
   });
 
-  it('reports verification honestly when SMTP is not configured', async () => {
+  it('fails registration truthfully when email delivery is not configured', async () => {
     const appWithoutMail = buildApp(silentMailer);
     const response = await request(appWithoutMail).post('/api/v1/auth/register').send(credentials);
-    assert.equal(response.status, 201);
-    assert.equal(response.body.emailVerificationSent, false);
+    assert.equal(response.status, 503);
+    assert.equal(response.body.error.code, 'email_delivery_unconfigured');
+
+    const remaining = await pool.query('SELECT count(*)::int AS count FROM users');
+    assert.equal(remaining.rows[0].count, 0, 'the unverified account must be rolled back');
+
+    await register().then((retry) => assert.equal(retry.status, 201));
   });
 
   it('rejects duplicate emails regardless of case', async () => {
-    await request(app).post('/api/v1/auth/register').send(credentials).expect(201);
+    await register().then((response) => assert.equal(response.status, 201));
     const duplicate = await request(app)
       .post('/api/v1/auth/register')
       .send({ ...credentials, email: 'MATT@Example.com' });
@@ -111,8 +211,15 @@ describe('auth API', () => {
     assert.ok(response.body.error.fields.length >= 2);
   });
 
+  it('accepts only the six-digit code format', async () => {
+    await register().then((response) => assert.equal(response.status, 201));
+    const response = await verify(credentials.email, '12345');
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error.code, 'validation_error');
+  });
+
   it('answers incorrect credentials with the same generic error', async () => {
-    await request(app).post('/api/v1/auth/register').send(credentials).expect(201);
+    await registerVerified();
     const wrongPassword = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: credentials.email, password: 'wrong password here' });
@@ -124,9 +231,118 @@ describe('auth API', () => {
     assert.equal(wrongPassword.body.error.message, unknownEmail.body.error.message);
   });
 
+  it('rejects a code that does not match the registered email', async () => {
+    const first = await register('first@example.com');
+    assert.equal(first.status, 201);
+    const firstCode = recordingMailer.lastCode();
+    const second = await register('second@example.com');
+    assert.equal(second.status, 201);
+    const secondCode = recordingMailer.lastCode();
+
+    const mismatched = await verify('first@example.com', secondCode);
+    assert.equal(mismatched.status, 400);
+    assert.equal(mismatched.body.error.code, 'invalid_otp');
+
+    const correct = await verify('first@example.com', firstCode);
+    assert.equal(correct.status, 200, correct.text);
+  });
+
+  it('consumes a code exactly once', async () => {
+    await register().then((response) => assert.equal(response.status, 201));
+    const code = recordingMailer.lastCode();
+    await verify(credentials.email, code).then((response) => assert.equal(response.status, 200));
+    const replay = await verify(credentials.email, code);
+    assert.equal(replay.status, 400);
+    assert.equal(replay.body.error.code, 'invalid_otp');
+  });
+
+  it('expires a code after its lifetime', async () => {
+    await register().then((response) => assert.equal(response.status, 201));
+    const code = recordingMailer.lastCode();
+    await pool.query("UPDATE email_otp_challenges SET expires_at = now() - interval '1 second'");
+    const expired = await verify(credentials.email, code);
+    assert.equal(expired.status, 400);
+    assert.equal(expired.body.error.code, 'otp_expired');
+  });
+
+  it('locks a code after the configured number of failed attempts', async () => {
+    await register().then((response) => assert.equal(response.status, 201));
+    const code = recordingMailer.lastCode();
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      const failed = await verify(credentials.email, differentCode(code, attempt));
+      assert.equal(failed.status, 400);
+      assert.equal(failed.body.error.code, 'invalid_otp');
+    }
+    const exhausted = await verify(credentials.email, differentCode(code, 5));
+    assert.equal(exhausted.status, 400);
+    assert.equal(exhausted.body.error.code, 'otp_attempts_exceeded');
+
+    const correct = await verify(credentials.email, code);
+    assert.equal(correct.status, 400);
+    assert.equal(correct.body.error.code, 'invalid_otp', 'the locked code must not work');
+  });
+
+  it('enforces the resend cooldown and invalidates the previous code', async () => {
+    await register().then((response) => assert.equal(response.status, 201));
+    const firstCode = recordingMailer.lastCode();
+
+    const tooSoon = await request(app)
+      .post('/api/v1/auth/resend-otp')
+      .send({ email: credentials.email });
+    assert.equal(tooSoon.status, 429);
+    assert.equal(tooSoon.body.error.code, 'otp_cooldown');
+
+    await pool.query("UPDATE email_otp_challenges SET created_at = now() - interval '2 minutes'");
+    const resent = await request(app)
+      .post('/api/v1/auth/resend-otp')
+      .send({ email: credentials.email });
+    assert.equal(resent.status, 202, resent.text);
+    assert.equal(resent.body.status, 'accepted');
+    const secondCode = recordingMailer.lastCode();
+
+    if (secondCode !== firstCode) {
+      const oldCode = await verify(credentials.email, firstCode);
+      assert.equal(oldCode.status, 400);
+      assert.equal(oldCode.body.error.code, 'invalid_otp', 'an older code must be invalidated');
+    }
+    const current = await verify(credentials.email, secondCode);
+    assert.equal(current.status, 200, current.text);
+  });
+
+  it('accepts resend requests for unknown addresses without revealing them', async () => {
+    const before = recordingMailer.sent.length;
+    const response = await request(app)
+      .post('/api/v1/auth/resend-otp')
+      .send({ email: 'nobody@example.com' });
+    assert.equal(response.status, 202);
+    assert.equal(response.body.status, 'accepted');
+    assert.equal(recordingMailer.sent.length, before, 'no email is sent for an unknown address');
+  });
+
+  it('keeps unverified accounts out of Community REST and realtime access', async () => {
+    const registered = await register();
+    assert.equal(registered.status, 201);
+    const token = await insertUnverifiedSession(registered.body.user.id);
+
+    const denied = await request(app)
+      .get('/api/v1/community/bootstrap')
+      .set('authorization', `Bearer ${token}`);
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.error.code, 'email_not_verified');
+
+    const code = recordingMailer.lastCode();
+    const verified = await verify(credentials.email, code);
+    assert.equal(verified.status, 200, verified.text);
+
+    const allowed = await request(app)
+      .get('/api/v1/community/bootstrap')
+      .set('authorization', `Bearer ${verified.body.tokens.accessToken}`);
+    assert.equal(allowed.status, 200, allowed.text);
+  });
+
   it('rotates refresh tokens and revokes the session on reuse', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const firstRefresh = registered.body.tokens.refreshToken;
+    const registered = await registerVerified();
+    const firstRefresh = registered.refreshToken;
 
     const rotated = await request(app)
       .post('/api/v1/auth/refresh')
@@ -153,22 +369,21 @@ describe('auth API', () => {
   });
 
   it('refreshes after the access token expires while the session is alive', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    assert.equal(registered.status, 201);
+    const registered = await registerVerified();
 
     // Expire only the access token; the session and refresh token stay valid.
     await pool.query("UPDATE sessions SET access_expires_at = now() - interval '1 minute' WHERE user_id = $1", [
-      registered.body.user.id,
+      registered.userId,
     ]);
 
     const expired = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${registered.body.tokens.accessToken}`);
+      .set('authorization', `Bearer ${registered.accessToken}`);
     assert.equal(expired.status, 401);
 
     const refreshed = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken: registered.body.tokens.refreshToken });
+      .send({ refreshToken: registered.refreshToken });
     assert.equal(refreshed.status, 200, refreshed.text);
 
     const after = await request(app)
@@ -178,48 +393,32 @@ describe('auth API', () => {
 
     const replay = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${registered.body.tokens.accessToken}`);
+      .set('authorization', `Bearer ${registered.accessToken}`);
     assert.equal(replay.status, 401, 'the rotated-out access token must stop working');
   });
 
   it('revokes access on logout', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const accessToken = registered.body.tokens.accessToken;
+    const registered = await registerVerified();
 
     await request(app)
       .post('/api/v1/auth/logout')
-      .set('authorization', `Bearer ${accessToken}`)
+      .set('authorization', `Bearer ${registered.accessToken}`)
       .expect(204);
 
     const me = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${accessToken}`);
+      .set('authorization', `Bearer ${registered.accessToken}`);
     assert.equal(me.status, 401);
 
     const refresh = await request(app)
       .post('/api/v1/auth/refresh')
-      .send({ refreshToken: registered.body.tokens.refreshToken });
+      .send({ refreshToken: registered.refreshToken });
     assert.equal(refresh.status, 401);
   });
 
-  it('confirms an email through the token from the delivered message', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const token = recordingMailer.lastToken();
-
-    const verified = await request(app)
-      .post('/api/v1/auth/verify-email')
-      .send({ token });
-    assert.equal(verified.status, 200);
-
-    const me = await request(app)
-      .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${registered.body.tokens.accessToken}`);
-    assert.equal(me.body.user.emailVerified, true);
-  });
-
   it('answers 503 for password reset when email delivery is missing', async () => {
+    await registerVerified();
     const appWithoutMail = buildApp(silentMailer);
-    await request(appWithoutMail).post('/api/v1/auth/register').send(credentials).expect(201);
     const response = await request(appWithoutMail)
       .post('/api/v1/auth/password-reset')
       .send({ email: credentials.email });
@@ -228,8 +427,7 @@ describe('auth API', () => {
   });
 
   it('resets the password and revokes every session', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const accessToken = registered.body.tokens.accessToken;
+    const registered = await registerVerified();
 
     const requested = await request(app)
       .post('/api/v1/auth/password-reset')
@@ -244,7 +442,7 @@ describe('auth API', () => {
 
     const oldMe = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${accessToken}`);
+      .set('authorization', `Bearer ${registered.accessToken}`);
     assert.equal(oldMe.status, 401);
 
     await request(app)
@@ -258,26 +456,25 @@ describe('auth API', () => {
   });
 
   it('changes the password and signs out other sessions only', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const accessToken = registered.body.tokens.accessToken;
+    const registered = await registerVerified();
     const otherLogin = await request(app).post('/api/v1/auth/login').send(credentials);
     const otherAccessToken = otherLogin.body.tokens.accessToken;
 
     const wrong = await request(app)
       .post('/api/v1/auth/change-password')
-      .set('authorization', `Bearer ${accessToken}`)
+      .set('authorization', `Bearer ${registered.accessToken}`)
       .send({ currentPassword: 'definitely wrong', newPassword: 'a different passphrase' });
     assert.equal(wrong.status, 401);
 
     await request(app)
       .post('/api/v1/auth/change-password')
-      .set('authorization', `Bearer ${accessToken}`)
+      .set('authorization', `Bearer ${registered.accessToken}`)
       .send({ currentPassword: credentials.password, newPassword: 'a different passphrase' })
       .expect(204);
 
     const currentMe = await request(app)
       .get('/api/v1/auth/me')
-      .set('authorization', `Bearer ${accessToken}`);
+      .set('authorization', `Bearer ${registered.accessToken}`);
     assert.equal(currentMe.status, 200);
 
     const otherMe = await request(app)
@@ -297,10 +494,7 @@ describe('auth API', () => {
       DATABASE_URL: baseConfig.databaseUrl,
       LOG_LEVEL: 'silent',
     });
-    const logger = createLogger('silent');
-    const auth = createAuthService({ pool, config: devConfig, mailer: recordingMailer, logger });
-    const community = createCommunityService({ pool, config: devConfig, logger, realtime: noRealtime });
-    const devApp = createApp({ config: devConfig, pool, logger, auth, community });
+    const devApp = buildApp(recordingMailer, devConfig);
 
     let status = 0;
     for (let attempt = 0; attempt < 11; attempt += 1) {
@@ -313,18 +507,17 @@ describe('auth API', () => {
   });
 
   it('requires the password to delete an account and then erases it', async () => {
-    const registered = await request(app).post('/api/v1/auth/register').send(credentials);
-    const accessToken = registered.body.tokens.accessToken;
+    const registered = await registerVerified();
 
     const wrong = await request(app)
       .delete('/api/v1/auth/account')
-      .set('authorization', `Bearer ${accessToken}`)
+      .set('authorization', `Bearer ${registered.accessToken}`)
       .send({ password: 'not the password' });
     assert.equal(wrong.status, 401);
 
     await request(app)
       .delete('/api/v1/auth/account')
-      .set('authorization', `Bearer ${accessToken}`)
+      .set('authorization', `Bearer ${registered.accessToken}`)
       .send({ password: credentials.password })
       .expect(204);
 

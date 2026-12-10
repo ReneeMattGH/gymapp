@@ -3,15 +3,22 @@ import { z } from 'zod';
 
 const configSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().positive().default(8787),
+  // Hosting platforms inject PORT. Local development sets it explicitly; the
+  // server itself never assumes a development port in production.
+  PORT: z.coerce.number().int().positive().default(8080),
   HOST: z.string().min(1).default('0.0.0.0'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
   CORS_ORIGINS: z.string().default(''),
   SMTP_URL: z.string().url().optional(),
+  RESEND_API_KEY: z.string().trim().optional(),
   MAIL_FROM: z.string().min(1).default('Forma <no-reply@example.com>'),
   APP_LINK_BASE: z.string().min(1).default('forma://auth'),
+  OTP_TTL_MINUTES: z.coerce.number().int().positive().max(60).default(10),
+  OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(600).default(60),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(10).default(5),
+  OTP_MAX_SENDS_PER_HOUR: z.coerce.number().int().min(1).max(20).default(5),
   COMMUNITY_ADMIN_EMAILS: z.string().default(''),
   UPLOAD_DIR: z.string().min(1).default('./uploads'),
   PUBLIC_BASE_URL: z.string().url().optional(),
@@ -46,8 +53,13 @@ export interface Config {
   refreshTokenTtlDays: number;
   corsOrigins: string[];
   smtpUrl?: string;
+  resendApiKey?: string;
   mailFrom: string;
   appLinkBase: string;
+  otpTtlMinutes: number;
+  otpResendCooldownSeconds: number;
+  otpMaxAttempts: number;
+  otpMaxSendsPerHour: number;
   communityAdminEmails: string[];
   uploadDir: string;
   publicBaseUrl?: string;
@@ -72,6 +84,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration: ${details}`);
   }
   const value = parsed.data;
+  if (value.NODE_ENV === 'production' && value.SMTP_URL) {
+    const host = new URL(value.SMTP_URL).hostname.toLowerCase();
+    if (host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.')
+      || host.endsWith('.local')) {
+      throw new Error('Invalid configuration: SMTP_URL must not point at a local host in production');
+    }
+  }
   return {
     nodeEnv: value.NODE_ENV,
     port: value.PORT,
@@ -83,8 +102,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .map((origin) => origin.trim())
       .filter(Boolean),
     ...(value.SMTP_URL ? { smtpUrl: value.SMTP_URL } : {}),
+    ...(value.RESEND_API_KEY ? { resendApiKey: value.RESEND_API_KEY } : {}),
     mailFrom: value.MAIL_FROM,
     appLinkBase: value.APP_LINK_BASE.replace(/\/+$/, ''),
+    otpTtlMinutes: value.OTP_TTL_MINUTES,
+    otpResendCooldownSeconds: value.OTP_RESEND_COOLDOWN_SECONDS,
+    otpMaxAttempts: value.OTP_MAX_ATTEMPTS,
+    otpMaxSendsPerHour: value.OTP_MAX_SENDS_PER_HOUR,
     communityAdminEmails: value.COMMUNITY_ADMIN_EMAILS.split(',')
       .map((email) => email.trim().toLowerCase())
       .filter(Boolean),

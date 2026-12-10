@@ -28,9 +28,15 @@ if (schemaProblems.length > 0) {
   process.exit(1);
 }
 
-const mailer = createMailer({ smtpUrl: config.smtpUrl, from: config.mailFrom });
+const mailer = createMailer({
+  smtpUrl: config.smtpUrl,
+  resendApiKey: config.resendApiKey,
+  from: config.mailFrom,
+});
 if (!mailer.configured) {
-  logger.warn('SMTP_URL is not set; verification and password reset will answer 503');
+  logger.warn('No email provider is configured; verification and password reset will answer 503');
+} else {
+  logger.info({ provider: mailer.provider }, 'email delivery configured');
 }
 
 const auth = createAuthService({ pool, config, mailer, logger });
@@ -45,7 +51,7 @@ const community = createCommunityService({
   realtime: { emitToUser: (userId, event, payload) => realtime.emitToUser(userId, event, payload) },
 });
 
-const app = createApp({ config, pool, logger, auth, community });
+const app = createApp({ config, pool, logger, auth, community, mailer });
 const server = createServer(app);
 
 const io = new Server(server, {

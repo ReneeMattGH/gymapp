@@ -1,0 +1,82 @@
+# Render Blueprint for the Forma API.
+#
+# One provider runs the web service and Postgres. Import this file from the
+# Render dashboard (New > Blueprint) and supply the secret env vars it marks
+# `sync: false`; the database connection string is wired automatically.
+#
+# Plan names are the paid starter tiers. The free Postgres tier expires after
+# 30 days and free web services sleep, so neither is suitable for production.
+
+databases:
+  - name: forma-postgres
+    databaseName: forma
+    user: forma
+    plan: basic-256mb
+    region: oregon
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: forma-api
+    runtime: docker
+    plan: starter
+    region: oregon
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    # Runs the migration CLI against the new release before traffic switches.
+    # Migrations are idempotent and guarded by an advisory lock.
+    preDeployCommand: node dist/db/migrate-cli.js
+    autoDeploy: true
+    disk:
+      name: forma-uploads
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "8080"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: forma-postgres
+          property: connectionString
+      # Migrations run in preDeployCommand, not at process start.
+      - key: AUTO_MIGRATE
+        value: "false"
+      # Render terminates TLS at one proxy in front of the container.
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ACCESS_TOKEN_TTL_MINUTES
+        value: "60"
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: "30"
+      - key: OTP_TTL_MINUTES
+        value: "10"
+      - key: OTP_RESEND_COOLDOWN_SECONDS
+        value: "60"
+      - key: OTP_MAX_ATTEMPTS
+        value: "5"
+      - key: OTP_MAX_SENDS_PER_HOUR
+        value: "5"
+      - key: APP_LINK_BASE
+        value: forma://auth
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: GYM_PROVIDER
+        value: auto
+      # Set these in the dashboard; never commit secret values.
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: COMMUNITY_ADMIN_EMAILS
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false

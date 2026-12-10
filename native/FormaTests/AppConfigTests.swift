@@ -37,4 +37,25 @@ final class AppConfigTests: XCTestCase {
         XCTAssertFalse(empty.isBackendConfigured)
         XCTAssertNil(empty.configurationHint)
     }
+
+    func testReleaseRejectsDevelopmentOrigins() {
+        for origin in [
+            "http://api.forma.app",
+            "https://localhost",
+            "https://127.0.0.1",
+            "https://192.168.1.20",
+            "https://10.0.0.4",
+            "https://172.20.1.5",
+            "https://macbook.local",
+            "https://api.forma.app:8787",
+        ] {
+            XCTAssertNotNil(AppConfig.productionIssue(for: origin), "\(origin) must fail release validation")
+        }
+    }
+
+    func testReleaseAcceptsPublicHTTPSOrigin() {
+        XCTAssertNil(AppConfig.productionIssue(for: "https://api.forma.app"))
+        XCTAssertNil(AppConfig.productionIssue(for: "https://forma-api.onrender.com"))
+        XCTAssertNil(AppConfig.productionIssue(for: ""))
+    }
 }

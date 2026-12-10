@@ -30,16 +30,17 @@ struct AccountView: View {
     @State private var confirmingDelete = false
     @State private var confirmingSignOut = false
     @State private var didAttemptSubmit = false
-    @State private var resendNotice: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
-                PageHeading(
-                    eyebrow: "Account",
-                    title: "Forma account.",
-                    subtitle: "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way."
-                )
+                if model.pendingVerification == nil {
+                    PageHeading(
+                        eyebrow: "Account",
+                        title: "Forma account.",
+                        subtitle: "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way."
+                    )
+                }
                 if let notice = model.accountNotice {
                     NoticeBanner(message: notice, systemImage: "checkmark.circle", accent: true)
                 }
@@ -51,6 +52,10 @@ struct AccountView: View {
                 }
                 if !model.isAccountAvailable {
                     unavailableCard
+                } else if let pending = model.pendingVerification {
+                    OtpVerificationView(pending: pending) {
+                        error = nil
+                    }
                 } else if let token = model.pendingPasswordResetToken {
                     resetCard(token: token)
                 } else if let account = model.remoteAccount {
@@ -278,20 +283,12 @@ struct AccountView: View {
             if !account.emailVerified {
                 FormaDivider()
                 NoticeBanner(
-                    message: "Confirm your email so your account can be recovered and Community stays trustworthy.",
+                    message: "Confirm your email so Community can trust this account and you can recover it.",
                     systemImage: "envelope.badge"
                 )
-                if let resendNotice {
-                    Text(resendNotice)
-                        .font(FormaFont.bodyFont(12))
-                        .foregroundStyle(palette.textSecondary)
-                }
-                SecondaryButton(title: "Resend confirmation email", systemImage: "paperplane", isDisabled: busy) {
-                    run {
-                        let sent = try await model.resendVerificationEmail()
-                        resendNotice = sent
-                            ? "The backend sent a new confirmation email."
-                            : "This email is already confirmed."
+                SecondaryButton(title: "Enter verification code", systemImage: "number.square", isDisabled: busy) {
+                    if let email = account.email {
+                        model.beginVerification(email: email)
                     }
                 }
             }

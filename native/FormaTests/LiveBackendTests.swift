@@ -77,15 +77,23 @@ final class LiveBackendTests: XCTestCase {
         throw XCTSkip("The backend rate-limited \(step). No verification was performed; run the server with NODE_ENV=test for a full live check.")
     }
 
-    func testAuthLifecycleAgainstRealBackend() async throws {
+    func testRegistrationDoesNotFakeDeliveryWithoutEmailProvider() async throws {
         let baseURL = try await requireBackend()
 
         let health = try await call("GET", "health", baseURL: baseURL)
         XCTAssertEqual(health.status, 200, "Health check returned \(health.status): \(health.text)")
+        let emailStatus = try XCTUnwrap(health.json["email"] as? [String: Any])
+        let emailConfigured = try XCTUnwrap(emailStatus["configured"] as? Bool)
+
+        guard !emailConfigured else {
+            // With a real provider the code goes to a mailbox the test runner
+            // cannot read, and an unverified account cannot be cleaned up because
+            // the backend issues no session before verification.
+            throw XCTSkip("Email delivery is configured; the live OTP lifecycle needs a real inbox and is not run from the test runner.")
+        }
 
         let email = "live-\(UUID().uuidString.lowercased())@example.com"
         let password = "correct-horse-battery-\(UUID().uuidString.prefix(6))"
-
         let register = try await call(
             "POST",
             "api/v1/auth/register",
@@ -93,38 +101,10 @@ final class LiveBackendTests: XCTestCase {
             body: ["email": email, "password": password, "displayName": "Live Test"]
         )
         try rejectIfRateLimited(register, "registration")
-        XCTAssertEqual(register.status, 201, "Register returned \(register.status): \(register.text)")
-        XCTAssertEqual(register.json["emailVerificationSent"] as? Bool, false, "No SMTP is configured, so no email can honestly be reported as sent.")
-        let first = try tokens(register)
-
-        let me = try await call("GET", "api/v1/auth/me", baseURL: baseURL, token: first.access)
-        XCTAssertEqual(me.status, 200, "Me returned \(me.status): \(me.text)")
-        let user = try XCTUnwrap(me.json["user"] as? [String: Any])
-        XCTAssertEqual(user["email"] as? String, email)
-        XCTAssertEqual(user["emailVerified"] as? Bool, false)
-
-        let refresh = try await call(
-            "POST",
-            "api/v1/auth/refresh",
-            baseURL: baseURL,
-            body: ["refreshToken": first.refresh]
-        )
-        try rejectIfRateLimited(refresh, "token refresh")
-        XCTAssertEqual(refresh.status, 200, "Refresh returned \(refresh.status): \(refresh.text)")
-        let rotated = try tokens(refresh)
-        XCTAssertNotEqual(rotated.refresh, first.refresh, "Refresh must rotate the token.")
-
-        let reuse = try await call(
-            "POST",
-            "api/v1/auth/refresh",
-            baseURL: baseURL,
-            body: ["refreshToken": first.refresh]
-        )
-        try rejectIfRateLimited(reuse, "refresh-token reuse")
-        XCTAssertEqual(reuse.status, 401, "Reusing a rotated refresh token must be rejected, got \(reuse.status).")
-
-        let revoked = try await call("GET", "api/v1/auth/me", baseURL: baseURL, token: first.access)
-        XCTAssertEqual(revoked.status, 401, "A reused refresh token must revoke the session, got \(revoked.status).")
+        XCTAssertEqual(register.status, 503, "Registration without email delivery must fail, got \(register.status): \(register.text)")
+        let error = try XCTUnwrap(register.json["error"] as? [String: Any])
+        XCTAssertEqual(error["code"] as? String, "email_delivery_unconfigured")
+        XCTAssertNil(register.json["tokens"], "No session may be issued for an undelivered code")
 
         let login = try await call(
             "POST",
@@ -132,43 +112,7 @@ final class LiveBackendTests: XCTestCase {
             baseURL: baseURL,
             body: ["email": email, "password": password]
         )
-        try rejectIfRateLimited(login, "login")
-        XCTAssertEqual(login.status, 200, "Login returned \(login.status): \(login.text)")
-        let session = try tokens(login)
-
-        let logout = try await call("POST", "api/v1/auth/logout", baseURL: baseURL, token: session.access)
-        XCTAssertEqual(logout.status, 204, "Logout returned \(logout.status): \(logout.text)")
-
-        let afterLogout = try await call("GET", "api/v1/auth/me", baseURL: baseURL, token: session.access)
-        XCTAssertEqual(afterLogout.status, 401, "Logout must revoke the access token, got \(afterLogout.status).")
-
-        let loginAgain = try await call(
-            "POST",
-            "api/v1/auth/login",
-            baseURL: baseURL,
-            body: ["email": email, "password": password]
-        )
-        try rejectIfRateLimited(loginAgain, "login")
-        XCTAssertEqual(loginAgain.status, 200, "Login returned \(loginAgain.status): \(loginAgain.text)")
-        let finalSession = try tokens(loginAgain)
-
-        let delete = try await call(
-            "DELETE",
-            "api/v1/auth/account",
-            baseURL: baseURL,
-            token: finalSession.access,
-            body: ["password": password]
-        )
-        try rejectIfRateLimited(delete, "account deletion")
-        XCTAssertEqual(delete.status, 204, "Account deletion returned \(delete.status): \(delete.text)")
-
-        let afterDelete = try await call(
-            "POST",
-            "api/v1/auth/login",
-            baseURL: baseURL,
-            body: ["email": email, "password": password]
-        )
-        XCTAssertEqual(afterDelete.status, 401, "A deleted account must not be able to log in, got \(afterDelete.status).")
+        XCTAssertEqual(login.status, 401, "A rolled-back registration must not be able to log in, got \(login.status).")
     }
 
     func testResetWithoutMailerIsReportedNotFaked() async throws {

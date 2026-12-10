@@ -6,11 +6,20 @@ struct AppConfig: Sendable {
     let buildChannel: String
     /// False inside the Simulator, where loopback reaches the Mac that hosts it.
     let isPhysicalDevice: Bool
+    /// A release-blocking configuration problem found at launch. When set,
+    /// `apiBaseURL` is nil so the app never sends credentials to a dev origin.
+    let configurationIssue: String?
 
-    init(apiBaseURL: URL?, buildChannel: String, isPhysicalDevice: Bool) {
+    init(
+        apiBaseURL: URL?,
+        buildChannel: String,
+        isPhysicalDevice: Bool,
+        configurationIssue: String? = nil
+    ) {
         self.apiBaseURL = apiBaseURL
         self.buildChannel = buildChannel
         self.isPhysicalDevice = isPhysicalDevice
+        self.configurationIssue = configurationIssue
     }
 
     static let current: AppConfig = {
@@ -30,7 +39,14 @@ struct AppConfig: Sendable {
         #else
         let physicalDevice = true
         #endif
-        return AppConfig(apiBaseURL: url, buildChannel: channel, isPhysicalDevice: physicalDevice)
+        let releaseChannel = channel == "app-store" || channel == "production"
+        let issue = releaseChannel ? productionIssue(for: raw) : nil
+        return AppConfig(
+            apiBaseURL: issue == nil ? url : nil,
+            buildChannel: channel,
+            isPhysicalDevice: physicalDevice,
+            configurationIssue: issue
+        )
     }()
 
     var isBackendConfigured: Bool { apiBaseURL != nil }
@@ -58,8 +74,46 @@ struct AppConfig: Sendable {
     /// Copy an in-app screen can show when the build configuration, not the
     /// network, is the problem.
     var configurationHint: String? {
+        if let configurationIssue { return configurationIssue }
         guard backendUnreachableOnThisDevice else { return nil }
         let origin = apiBaseURL?.absoluteString ?? "localhost"
         return "This build points at \(origin), which on a physical iPhone means the phone itself, so sign-in and registration can never reach a server. Point FORMA_API_URL at a reachable backend: your Mac's LAN address while developing (for example http://192.168.1.20:8787), or your deployed HTTPS API in production."
+    }
+
+    /// Rejects origins that must never ship in a release. Empty means "no
+    /// backend configured", which the Account screen explains; it is not a dev
+    /// origin. A non-empty origin must be HTTPS and publicly reachable.
+    static func productionIssue(for raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        guard let url = URL(string: trimmed),
+              url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(),
+              !isDevelopmentHost(host),
+              url.port != 8787 else {
+            return "This release build points at \(trimmed), which is not a production HTTPS endpoint. Set FORMA_API_URL to the deployed API origin (https://…)."
+        }
+        return nil
+    }
+
+    /// Loopback, private LAN, link-local and Bonjour hosts are development
+    /// addresses. A release on a phone can never use them.
+    static func isDevelopmentHost(_ host: String) -> Bool {
+        let value = host.lowercased()
+        if value == "localhost" || value == "::1" || value == "[::1]" || value.hasSuffix(".local") {
+            return true
+        }
+        if value.hasPrefix("127.") || value.hasPrefix("10.")
+            || value.hasPrefix("192.168.") || value.hasPrefix("169.254.") {
+            return true
+        }
+        if value.hasPrefix("172.") {
+            let parts = value.split(separator: ".")
+            if parts.count > 1, let second = Int(parts[1]), (16...31).contains(second) {
+                return true
+            }
+        }
+        return false
     }
 }

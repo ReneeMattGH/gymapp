@@ -8,7 +8,7 @@ import { loadConfig, type Config } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
 import { createPool, type Pool } from '../src/db/pool.js';
 import { runMigrations, verifySchema } from '../src/db/migrate.js';
-import { createMailer } from '../src/auth/mailer.js';
+import type { Mailer, OutboundMail } from '../src/auth/mailer.js';
 import { createAuthService } from '../src/auth/service.js';
 import {
   createCommunityService,
@@ -34,6 +34,22 @@ class RecordingRealtime implements CommunityRealtime {
 
   eventsFor(userId: string, event: string): unknown[] {
     return this.events.filter((item) => item.userId === userId && item.event === event).map((item) => item.payload);
+  }
+}
+
+class RecordingMailer implements Mailer {
+  readonly configured = true;
+  readonly provider = 'smtp' as const;
+  readonly sent: OutboundMail[] = [];
+  async send(mail: OutboundMail): Promise<void> {
+    this.sent.push(mail);
+  }
+  lastCode(): string {
+    const mail = this.sent.at(-1);
+    assert.ok(mail, 'expected a verification email');
+    const match = mail.text.match(/\b(\d{6})\b/);
+    assert.ok(match, 'expected a six-digit code');
+    return match[1]!;
   }
 }
 
@@ -68,6 +84,7 @@ describe('community API', () => {
   let app: Express;
   let config: Config;
   let realtime: RecordingRealtime;
+  let mailer: RecordingMailer;
   let counter = 0;
 
   before(async () => {
@@ -91,6 +108,7 @@ describe('community API', () => {
       UPLOAD_DIR: '/tmp/forma-test-uploads',
     });
     realtime = new RecordingRealtime();
+    mailer = new RecordingMailer();
     app = buildApp(realtime);
     counter = 0;
   });
@@ -101,9 +119,9 @@ describe('community API', () => {
 
   function buildApp(broadcast: CommunityRealtime, provider: GymProvider | null = null): Express {
     const logger = createLogger('silent');
-    const auth = createAuthService({ pool, config, mailer: createMailer({ from: 'Forma <no-reply@example.com>' }), logger });
+    const auth = createAuthService({ pool, config, mailer, logger });
     const community = createCommunityService({ pool, config, logger, realtime: broadcast, gymProvider: provider });
-    return createApp({ config, pool, logger, auth, community });
+    return createApp({ config, pool, logger, auth, community, mailer });
   }
 
   function email(prefix: string): string {
@@ -117,7 +135,16 @@ describe('community API', () => {
       .post('/api/v1/auth/register')
       .send({ email: addressValue, password: 'correct horse battery' });
     assert.equal(response.status, 201, response.text);
-    return { token: response.body.tokens.accessToken, userId: response.body.user.id, email: addressValue };
+    const code = mailer.lastCode();
+    const verified = await request(app)
+      .post('/api/v1/auth/verify-otp')
+      .send({ email: addressValue, code });
+    assert.equal(verified.status, 200, verified.text);
+    return {
+      token: verified.body.tokens.accessToken,
+      userId: verified.body.user.id,
+      email: addressValue,
+    };
   }
 
   function auth(account: Account) {

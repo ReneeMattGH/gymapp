@@ -13,6 +13,7 @@ import type { AuthService } from '../auth/service.js';
 import { createCommunityRouter } from '../community/routes.js';
 import type { CommunityService } from '../community/service.js';
 import { createErrorHandler, notFoundHandler } from '../errors.js';
+import type { Mailer } from '../auth/mailer.js';
 import { createGeneralLimiter, createSensitiveLimiter } from './rateLimit.js';
 
 export interface AppDependencies {
@@ -21,9 +22,10 @@ export interface AppDependencies {
   logger: Logger;
   auth: AuthService;
   community: CommunityService;
+  mailer: Mailer;
 }
 
-export function createApp({ config, pool, logger, auth, community }: AppDependencies): Express {
+export function createApp({ config, pool, logger, auth, community, mailer }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
@@ -64,13 +66,24 @@ export function createApp({ config, pool, logger, auth, community }: AppDependen
   app.use('/uploads', express.static(path.resolve(config.uploadDir), { index: false, maxAge: '1h' }));
 
   app.get('/health', async (_req, res) => {
+    let databaseUp = false;
     try {
       await pool.query('SELECT 1');
-      res.json({ status: 'ok', database: 'up', time: new Date().toISOString() });
+      databaseUp = true;
     } catch (error) {
       logger.error({ err: error }, 'health check: database unavailable');
-      res.status(503).json({ status: 'degraded', database: 'down', time: new Date().toISOString() });
     }
+    // Registration cannot work without email delivery, so a production
+    // deployment without it is not healthy even while the database is up.
+    const emailUp = mailer.configured;
+    const healthy = databaseUp && (config.nodeEnv !== 'production' || emailUp);
+    res.status(healthy ? 200 : 503).json({
+      status: healthy ? 'ok' : 'degraded',
+      database: databaseUp ? 'up' : 'down',
+      email: { configured: emailUp, provider: mailer.provider },
+      uptimeSeconds: Math.round(process.uptime()),
+      time: new Date().toISOString(),
+    });
   });
 
   const limitsEnabled = config.nodeEnv !== 'test';
@@ -79,6 +92,7 @@ export function createApp({ config, pool, logger, auth, community }: AppDependen
 
   app.use('/api/v1', generalLimiter);
   const requireAuth = createRequireAuth(pool);
+  const requireVerifiedAuth = createRequireAuth(pool, { requireVerified: true });
   app.use(
     '/api/v1/auth',
     createAuthRouter({
@@ -91,7 +105,7 @@ export function createApp({ config, pool, logger, auth, community }: AppDependen
     '/api/v1/community',
     createCommunityRouter({
       service: community,
-      requireAuth,
+      requireAuth: requireVerifiedAuth,
     }),
   );
 
