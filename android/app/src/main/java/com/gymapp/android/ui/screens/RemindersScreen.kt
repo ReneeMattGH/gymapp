@@ -23,12 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +48,7 @@ import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaCard
 import com.gymapp.android.ui.components.FormaDivider
 import com.gymapp.android.ui.components.FormaIcon
+import com.gymapp.android.ui.components.FormaTimePickerDialog
 import com.gymapp.android.ui.components.FormaToggle
 import com.gymapp.android.ui.components.NoticeBanner
 import com.gymapp.android.ui.components.Overline
@@ -61,13 +57,13 @@ import com.gymapp.android.ui.components.PrimaryButton
 import com.gymapp.android.ui.components.SectionHeader
 import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TagLabel
+import com.gymapp.android.ui.components.formatDeviceTime
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemindersScreen(
     model: FormaViewModel,
@@ -252,7 +248,7 @@ fun RemindersScreen(
                             Text("Time", style = bodyFont(13f), color = colors.textSecondary)
                             Spacer(Modifier.weight(1f))
                             Text(
-                                String.format("%02d:%02d", hour, minute),
+                                formatDeviceTime(context, hour, minute),
                                 style = bodyFont(15f, FontWeight.SemiBold),
                                 color = colors.text,
                                 modifier = Modifier
@@ -353,25 +349,15 @@ fun RemindersScreen(
     }
 
     if (showTimePicker) {
-        val pickerState = rememberTimePickerState(initialHour = hour, initialMinute = minute, is24Hour = true)
-        AlertDialog(
-            onDismissRequest = { showTimePicker = false },
-            containerColor = colors.surfaceRaised,
-            title = { Text("Training time", style = bodyFont(16f, FontWeight.SemiBold), color = colors.text) },
-            text = { TimePicker(state = pickerState) },
-            confirmButton = {
-                TextButton(onClick = {
-                    hour = pickerState.hour
-                    minute = pickerState.minute
-                    showTimePicker = false
-                }) {
-                    Text("Set", style = bodyFont(14f, FontWeight.Medium), color = colors.accentText)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTimePicker = false }) {
-                    Text("Cancel", style = bodyFont(14f), color = colors.textSecondary)
-                }
+        FormaTimePickerDialog(
+            initialHour = hour,
+            initialMinute = minute,
+            title = "Training time",
+            onDismiss = { showTimePicker = false },
+            onConfirm = { pickedHour, pickedMinute ->
+                hour = pickedHour
+                minute = pickedMinute
+                showTimePicker = false
             },
         )
     }

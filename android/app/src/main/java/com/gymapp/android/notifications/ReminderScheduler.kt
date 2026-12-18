@@ -146,7 +146,17 @@ class ReminderScheduler(private val context: Context) {
 
     private fun cancelAlarms() {
         for (id in knownIds()) {
-            alarmManager.cancel(pendingIntent(id, null, null))
+            // FLAG_NO_CREATE keeps this from creating PendingIntents for
+            // reminders that were never scheduled, so the pending count stays
+            // accurate and no duplicate alarms remain.
+            val existing = PendingIntent.getBroadcast(
+                context,
+                requestCode(id),
+                Intent(context, ReminderReceiver::class.java),
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            ) ?: continue
+            alarmManager.cancel(existing)
+            existing.cancel()
         }
     }
 
@@ -191,16 +201,6 @@ class ReminderScheduler(private val context: Context) {
             alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
         }
         return id
-    }
-
-    private fun pendingIntent(id: String, intent: Intent?, weekday: Int?): PendingIntent {
-        val target = intent ?: Intent(context, ReminderReceiver::class.java)
-        return PendingIntent.getBroadcast(
-            context,
-            requestCode(id),
-            target,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
     }
 
     private fun requestCode(id: String): Int = id.hashCode()

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,7 @@ import com.gymapp.android.ui.components.FormaDivider
 import com.gymapp.android.ui.components.FormaIcon
 import com.gymapp.android.ui.components.FormaTextEditor
 import com.gymapp.android.ui.components.FormaTextField
+import com.gymapp.android.ui.components.FormaTimePickerDialog
 import com.gymapp.android.ui.components.FormaToggle
 import com.gymapp.android.ui.components.IconButton
 import com.gymapp.android.ui.components.NoticeBanner
@@ -69,6 +71,7 @@ import com.gymapp.android.ui.components.PageHeading
 import com.gymapp.android.ui.components.PrimaryButton
 import com.gymapp.android.ui.components.StepperControl
 import com.gymapp.android.ui.components.Wordmark
+import com.gymapp.android.ui.components.formatDeviceTime
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.sheets.AvoidExerciseSheetContent
 import com.gymapp.android.ui.theme.FormaTheme
@@ -78,7 +81,6 @@ import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
 
 private val durations = listOf(20, 30, 45, 60, 75)
-private val reminderTimes = listOf("07:00", "08:00", "12:00", "17:30", "18:00", "19:00", "20:00")
 
 @Composable
 fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
@@ -107,6 +109,7 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
     var limitations by remember { mutableStateOf("") }
     var reminderTime by remember { mutableStateOf("18:00") }
     var remindersOn by remember { mutableStateOf(true) }
+    var showReminderTimePicker by remember { mutableStateOf(false) }
     var showAvoid by remember { mutableStateOf(false) }
     var didHydrate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -269,7 +272,7 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
                     avoidCount = avoid.size,
                     onOpenAvoid = { showAvoid = true },
                     reminderTime = reminderTime,
-                    onReminderTime = { reminderTime = it },
+                    onOpenReminderTime = { showReminderTimePicker = true },
                     remindersOn = remindersOn,
                     onRemindersOn = { remindersOn = it },
                 )
@@ -318,6 +321,20 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
                 onClick = ::advance,
             )
         }
+    }
+
+    if (showReminderTimePicker) {
+        val (hour, minute) = Formatters.hourMinute(reminderTime)
+        FormaTimePickerDialog(
+            initialHour = hour,
+            initialMinute = minute,
+            title = "Preferred reminder time",
+            onDismiss = { showReminderTimePicker = false },
+            onConfirm = { pickedHour, pickedMinute ->
+                reminderTime = String.format(java.util.Locale.US, "%02d:%02d", pickedHour, pickedMinute)
+                showReminderTimePicker = false
+            },
+        )
     }
 
     if (showAvoid) {
@@ -595,11 +612,13 @@ private fun PreferencesStep(
     avoidCount: Int,
     onOpenAvoid: () -> Unit,
     reminderTime: String,
-    onReminderTime: (String) -> Unit,
+    onOpenReminderTime: () -> Unit,
     remindersOn: Boolean,
     onRemindersOn: (Boolean) -> Unit,
 ) {
     val colors = FormaTheme.colors
+    val context = LocalContext.current
+    val (reminderHour, reminderMinute) = Formatters.hourMinute(reminderTime)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
         StepIntro(
             eyebrow = "Preferences",
@@ -651,15 +670,37 @@ private fun PreferencesStep(
                 style = bodyFont(11f, FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
                 color = colors.textSecondary,
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.lg))
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
+                    .formaClickable(onClick = onOpenReminderTime)
+                    .padding(Spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                reminderTimes.forEach { time ->
-                    FormaChip(label = Formatters.timeOfDay(time), selected = reminderTime == time) {
-                        onReminderTime(time)
-                    }
+                Box(
+                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(colors.accentSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    FormaIcon("clock", size = 15.dp, tint = colors.accentText)
                 }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Pick a time", style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
+                    Text(
+                        "Any hour and minute",
+                        style = bodyFont(11f),
+                        color = colors.textTertiary,
+                    )
+                }
+                Text(
+                    formatDeviceTime(context, reminderHour, reminderMinute),
+                    style = bodyFont(15f, FontWeight.SemiBold),
+                    color = colors.text,
+                )
+                FormaIcon("chevron.right", size = 12.dp, tint = colors.textTertiary)
             }
         }
         Row(
@@ -703,6 +744,8 @@ private fun ReviewStep(
     reminderTime: String,
     avoidCount: Int,
 ) {
+    val context = LocalContext.current
+    val (reminderHour, reminderMinute) = Formatters.hourMinute(reminderTime)
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
         StepIntro(
             eyebrow = "Review",
@@ -736,7 +779,7 @@ private fun ReviewStep(
                 icon = "bell",
                 label = "Reminder",
                 value = if (remindersOn) {
-                    "${Formatters.timeOfDay(reminderTime)} on training days"
+                    "${formatDeviceTime(context, reminderHour, reminderMinute)} on training days"
                 } else {
                     "Off"
                 },

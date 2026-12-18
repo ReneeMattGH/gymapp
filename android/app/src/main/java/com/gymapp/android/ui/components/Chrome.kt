@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
@@ -21,12 +21,14 @@ import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
 
+
 /** Custom back chrome used instead of a Material TopAppBar to keep the Forma identity. */
 @Composable
 fun SubScreenHeader(
     title: String? = null,
     subtitle: String? = null,
     onBack: () -> Unit,
+    backLabel: String? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = FormaTheme.colors
@@ -38,13 +40,28 @@ fun SubScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
-        Box(
-            Modifier
-                .size(36.dp)
-                .formaClickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
+        androidx.compose.material3.IconButton(
+            onClick = onBack,
+            modifier = Modifier.height(48.dp),
         ) {
-            FormaIcon("chevron.left", size = 19.dp, tint = colors.text)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FormaIcon(
+                    "chevron.left",
+                    size = 20.dp,
+                    tint = colors.text,
+                    contentDescription = if (backLabel == null) "Back" else null,
+                )
+                if (backLabel != null) {
+                    Text(
+                        backLabel,
+                        style = bodyFont(14f, androidx.compose.ui.text.font.FontWeight.SemiBold),
+                        color = colors.text,
+                    )
+                }
+            }
         }
         if (title != null) {
             Column(Modifier.weight(1f)) {

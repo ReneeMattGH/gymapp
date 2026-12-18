@@ -152,9 +152,26 @@ struct RemindersView: View {
 
                 if enabled {
                     FormaDivider()
-                    DatePicker("Time", selection: $workoutTime, displayedComponents: .hourAndMinute)
-                        .font(FormaFont.bodyFont(13))
-                        .tint(palette.accentText)
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Preferred time")
+                                .font(FormaFont.bodyFont(11, weight: .semibold))
+                                .tracking(1.2)
+                                .foregroundStyle(palette.textSecondary)
+                            Spacer(minLength: Spacing.sm)
+                            Text(workoutTime.formatted(date: .omitted, time: .shortened))
+                                .font(FormaFont.displayFont(17, weight: .semibold))
+                                .foregroundStyle(palette.text)
+                        }
+                        DatePicker(
+                            "Training reminder time",
+                            selection: $workoutTime,
+                            displayedComponents: [.hourAndMinute]
+                        )
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
+                    }
                     FormaDivider()
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         Text("Days")

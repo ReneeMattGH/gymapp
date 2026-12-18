@@ -78,6 +78,8 @@ struct AccountView: View {
         .background(FormaBackground())
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarBackButtonHidden(false)
         .toolbarBackground(.hidden, for: .navigationBar)
         .confirmationDialog(
             "Sign out of this account?",

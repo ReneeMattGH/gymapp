@@ -147,7 +147,7 @@ fun AccountScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            SubScreenHeader(onBack = onBack)
+            SubScreenHeader(onBack = onBack, backLabel = "Back")
             Column(
                 Modifier
                     .weight(1f)

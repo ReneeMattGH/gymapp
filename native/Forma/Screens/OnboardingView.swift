@@ -16,7 +16,7 @@ struct OnboardingView: View {
     @State private var equipment: Set<Equipment> = [.bodyweight, .dumbbells, .bench]
     @State private var avoid: [String] = []
     @State private var limitations = ""
-    @State private var reminderTime = "18:00"
+    @State private var reminderTime = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
     @State private var remindersOn = true
     @State private var showAvoidSheet = false
     @State private var didHydrate = false
@@ -28,7 +28,13 @@ struct OnboardingView: View {
         model.communityService != nil && model.remoteAccount != nil
     }
     private static let durations = [20, 30, 45, 60, 75]
-    private static let reminderTimes = ["07:00", "08:00", "12:00", "17:30", "18:00", "19:00", "20:00"]
+
+    /// Stored as "HH:mm" wall-clock time so the reminder keeps the exact
+    /// hour and minute the user picked, without any timezone shift.
+    private var reminderTimeString: String {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: reminderTime)
+        return String(format: "%02d:%02d", parts.hour ?? 18, parts.minute ?? 0)
+    }
 
     var body: some View {
         Group {
@@ -358,16 +364,29 @@ struct OnboardingView: View {
             }
             .buttonStyle(PressableScaleStyle())
             VStack(alignment: .leading, spacing: Spacing.sm) {
-                Text("Preferred reminder time")
-                    .font(FormaFont.bodyFont(11, weight: .semibold))
-                    .tracking(1.4)
-                    .foregroundStyle(palette.textSecondary)
-                FlowLayout(spacing: Spacing.sm, lineSpacing: Spacing.sm) {
-                    ForEach(Self.reminderTimes, id: \.self) { time in
-                        FormaChip(label: Formatters.timeOfDay(time), selected: reminderTime == time) {
-                            reminderTime = time
-                        }
-                    }
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Preferred reminder time")
+                        .font(FormaFont.bodyFont(11, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(palette.textSecondary)
+                    Spacer(minLength: Spacing.sm)
+                    Text(reminderTime.formatted(date: .omitted, time: .shortened))
+                        .font(FormaFont.displayFont(17, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                }
+                DatePicker(
+                    "Preferred reminder time",
+                    selection: $reminderTime,
+                    displayedComponents: [.hourAndMinute]
+                )
+                .datePickerStyle(.wheel)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Spacing.xs)
+                .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+                        .strokeBorder(palette.border, lineWidth: 1)
                 }
             }
             HStack(alignment: .top, spacing: Spacing.md) {
@@ -428,7 +447,7 @@ struct OnboardingView: View {
                 reviewRow(
                     icon: "bell",
                     label: "Reminder",
-                    value: remindersOn ? "\(Formatters.timeOfDay(reminderTime)) on training days" : "Off"
+                    value: remindersOn ? "\(Formatters.timeOfDay(reminderTimeString)) on training days" : "Off"
                 )
                 if !avoid.isEmpty {
                     FormaDivider()
@@ -603,8 +622,13 @@ struct OnboardingView: View {
             minutes = preferences.sessionMinutes
             equipment = Set(preferences.equipment).union([.bodyweight])
             avoid = preferences.avoidExercises
-            reminderTime = preferences.reminderTime
+            reminderTime = date(for: preferences.reminderTime)
         }
+    }
+
+    private func date(for value: String) -> Date {
+        let parts = Formatters.hourMinute(value)
+        return Calendar.current.date(bySettingHour: parts.hour, minute: parts.minute, second: 0, of: Date()) ?? Date()
     }
 
     @MainActor
@@ -641,12 +665,12 @@ struct OnboardingView: View {
             sessionMinutes: minutes,
             equipment: orderedEquipment,
             avoidExercises: avoid,
-            reminderTime: reminderTime,
+            reminderTime: reminderTimeString,
             units: model.preferences?.units ?? .kg
         )
         var reminders = ReminderSettings.defaults(userId: user.id)
         reminders.enabled = remindersOn
-        reminders.workoutTime = reminderTime
+        reminders.workoutTime = reminderTimeString
         reminders.days = orderedDays
 
         do {

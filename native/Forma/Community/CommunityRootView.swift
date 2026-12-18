@@ -297,12 +297,45 @@ struct CommunityUnavailableView: View {
                         .foregroundStyle(palette.text)
                     Text(
                         backendAvailable
-                            ? "Community is served by the Forma backend and only shows real accounts. Sign in from the Account screen to find members, chat and post. Nothing here is simulated while you are signed out."
+                            ? "Community is served by the Forma backend and only shows real accounts. Sign in or create an account to find members, chat and post. Nothing here is simulated while you are signed out."
                             : "Your training data is stored on this device. Members, posts, messages and notifications are served by the Forma backend. This build has no backend address, so nothing here is simulated while it is unavailable."
                     )
                     .font(FormaFont.bodyFont(13))
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    if backendAvailable {
+                        NavigationLink {
+                            AccountView()
+                        } label: {
+                            HStack(spacing: Spacing.md) {
+                                Image(systemName: "person.badge.plus")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(palette.accentText)
+                                    .frame(width: 36, height: 36)
+                                    .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Add profile")
+                                        .font(FormaFont.bodyFont(14, weight: .semibold))
+                                        .foregroundStyle(palette.text)
+                                    Text("Sign in or create an account")
+                                        .font(FormaFont.bodyFont(11))
+                                        .foregroundStyle(palette.textTertiary)
+                                }
+                                Spacer(minLength: Spacing.sm)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(palette.textTertiary)
+                            }
+                            .padding(Spacing.md)
+                            .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                                    .strokeBorder(palette.border, lineWidth: 1)
+                            }
+                        }
+                        .buttonStyle(PressableScaleStyle())
+                        .accessibilityLabel("Add profile, sign in or create an account")
+                    }
                 }
                 FormaCard {
                     Text("What Community does not do")

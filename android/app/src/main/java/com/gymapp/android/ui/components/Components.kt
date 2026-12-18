@@ -881,8 +881,13 @@ object ExerciseIcons {
 
 /** Ports the SF Symbol names used by the iOS UI onto Material rounded icons. */
 @Composable
-fun FormaIcon(name: String, size: Dp = 16.dp, tint: Color = FormaTheme.colors.text) {
-    Icon(FormaIcons.vector(name), contentDescription = null, tint = tint, modifier = Modifier.size(size))
+fun FormaIcon(
+    name: String,
+    size: Dp = 16.dp,
+    tint: Color = FormaTheme.colors.text,
+    contentDescription: String? = null,
+) {
+    Icon(FormaIcons.vector(name), contentDescription = contentDescription, tint = tint, modifier = Modifier.size(size))
 }
 
 object FormaIcons {

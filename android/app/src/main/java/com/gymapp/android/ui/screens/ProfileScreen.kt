@@ -85,6 +85,7 @@ import com.gymapp.android.ui.components.SheetHeading
 import com.gymapp.android.ui.components.StepperControl
 import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TagLabel
+import com.gymapp.android.ui.components.formatDeviceTime
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
@@ -400,10 +401,13 @@ private fun accountDetail(state: FormaUiState): String {
     return if (account.emailVerified) "Signed in · verified" else "Signed in · email unconfirmed"
 }
 
+@Composable
 private fun remindersDetail(state: FormaUiState): String {
     val reminders = state.reminders
     if (reminders == null || !reminders.enabled) return "Off"
-    return "${Formatters.timeOfDay(reminders.workoutTime)} · ${reminders.days.map { Weekday.short(it) }.joinToString(", ")}"
+    val (hour, minute) = Formatters.hourMinute(reminders.workoutTime)
+    val time = formatDeviceTime(LocalContext.current, hour, minute)
+    return "$time · ${reminders.days.map { Weekday.short(it) }.joinToString(", ")}"
 }
 
 // MARK: - Appearance

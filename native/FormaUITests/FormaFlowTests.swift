@@ -251,6 +251,154 @@ final class FormaFlowTests: XCTestCase {
         snap("32-relaunch-progress")
     }
 
+    private struct PickedTime {
+        var hour: String
+        var minute: String
+        var meridiem: String?
+        var display: String
+    }
+
+    /// Adjusts the native wheel picker. A 12-hour device shows three wheels
+    /// (hour, minute, AM/PM); a 24-hour device shows two.
+    private func adjustWheels(hour: String, minute: String, meridiem: String?) {
+        let wheels = app.pickerWheels
+        XCTAssertGreaterThanOrEqual(wheels.count, 2, "Native time wheel picker is missing")
+        scrollUntilHittable(wheels.element(boundBy: 0))
+        let hourWheel = wheels.element(boundBy: 0)
+        hourWheel.adjust(toPickerWheelValue: hour)
+        let minuteWheel = wheels.element(boundBy: 1)
+        let minuteNumber = Int(minute) ?? 0
+        // The wheel accepts two-digit values "00" through "59".
+        minuteWheel.adjust(toPickerWheelValue: String(format: "%02d", minuteNumber))
+        if let meridiem, wheels.count >= 3 {
+            let meridiemWheel = wheels.element(boundBy: 2)
+            meridiemWheel.adjust(toPickerWheelValue: meridiem)
+            XCTAssertEqual(meridiemWheel.value as? String, meridiem, "Could not select \(meridiem)")
+        }
+    }
+
+    /// iOS may put a narrow no-break space before AM/PM, so compare on the
+    /// digits plus meridiem prefix instead of a byte-exact label.
+    private func waitForDisplayedTime(_ display: String, timeout: TimeInterval = 8) -> Bool {
+        let parts = display.split(separator: " ")
+        let timePart = parts.first.map(String.init) ?? display
+        if parts.count > 1 {
+            let meridiem = parts.dropFirst().joined(separator: " ")
+            return app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@ AND label CONTAINS[c] %@", timePart, meridiem)
+            ).firstMatch.waitForExistence(timeout: timeout)
+        }
+        return app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", timePart)).firstMatch
+            .waitForExistence(timeout: timeout)
+    }
+
+    /// Community → Add profile must open the account form with a visible back
+    /// control, and the reminder time must use the native wheel picker with
+    /// exact minute persistence and no duplicate notifications.
+    func testAuthBackNavigationAndNativeTimePicker() throws {
+        completeOnboardingIfNeeded(
+            reminderHour: "7",
+            reminderMinute: "43",
+            meridiem: "AM",
+            expectedReminderText: "7:43 AM"
+        )
+
+        app.tabBars.buttons["Community"].tap()
+        let addProfile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add profile")).firstMatch
+        XCTAssertTrue(addProfile.waitForExistence(timeout: 10), "Community is missing the Add profile entry point")
+        scrollUntilHittable(addProfile)
+        addProfile.tap()
+        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open from Community")
+        var back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5) && back.isHittable, "Account screen has no visible back button")
+        snap("50-account-from-community")
+
+        app.buttons["Create account"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Forma account."].exists)
+        XCTAssertTrue(back.exists && back.isHittable, "Back button disappeared after switching to Create account")
+        app.buttons["Sign in"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Forma account."].exists)
+        XCTAssertTrue(back.exists && back.isHittable, "Back button disappeared after switching to Sign in")
+        back.tap()
+
+        XCTAssertTrue(app.staticTexts["Sign in to join the community"].waitForExistence(timeout: 8), "Back did not return to Community")
+        XCTAssertTrue(addProfile.waitForExistence(timeout: 5), "Community state was not preserved after returning")
+
+        // The same edge-swipe gesture must also return from Account.
+        scrollUntilHittable(addProfile)
+        addProfile.tap()
+        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not reopen")
+        let edgeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        let edgeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+        edgeStart.press(forDuration: 0.05, thenDragTo: edgeEnd)
+        XCTAssertTrue(app.staticTexts["Sign in to join the community"].waitForExistence(timeout: 8), "Edge swipe did not return to Community")
+        XCTAssertTrue(addProfile.waitForExistence(timeout: 5), "Community state was not preserved after edge swipe")
+
+        // Profile hides its navigation bar; Account opened from its row must
+        // still show a back button.
+        app.tabBars.buttons["Profile"].tap()
+        let accountRow = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Connect account", "Signed in")
+        ).firstMatch
+        scrollUntilHittable(accountRow)
+        XCTAssertTrue(accountRow.waitForExistence(timeout: 8), "The account row is missing from Profile")
+        accountRow.tap()
+        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open from Profile")
+        back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5) && back.isHittable, "Account screen opened from Profile has no visible back button")
+        back.tap()
+        XCTAssertTrue(app.staticTexts["PROFILES"].waitForExistence(timeout: 8), "Back did not return to Profile")
+
+        let remindersRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reminders")).firstMatch
+        scrollUntilHittable(remindersRow)
+        remindersRow.tap()
+        XCTAssertTrue(waitForDisplayedTime("7:43"), "Reminders did not restore the onboarding time")
+        snap("51-reminders-wheel")
+
+        let sequence = [
+            PickedTime(hour: "5", minute: "07", meridiem: "AM", display: "5:07 AM"),
+            PickedTime(hour: "12", minute: "00", meridiem: "PM", display: "12:00 PM"),
+            PickedTime(hour: "3", minute: "26", meridiem: "PM", display: "3:26 PM"),
+            PickedTime(hour: "11", minute: "59", meridiem: "PM", display: "11:59 PM"),
+        ]
+        var expectedPending: String?
+        for time in sequence {
+            adjustWheels(hour: time.hour, minute: time.minute, meridiem: time.meridiem)
+            let save = app.buttons["Save reminders"]
+            scrollUntilHittable(save)
+            save.tap()
+            let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let allow = springboard.buttons["Allow"]
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+            XCTAssertTrue(waitForDisplayedTime(time.display), "Picker did not keep \(time.display)")
+            let countLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "currently scheduled")).firstMatch
+            XCTAssertTrue(countLabel.waitForExistence(timeout: 8), "The scheduled reminder count is missing")
+            if let expectedPending {
+                XCTAssertEqual(countLabel.label, expectedPending, "Saving \(time.display) changed the number of scheduled reminders")
+            } else {
+                expectedPending = countLabel.label
+            }
+            snap("52-reminder-\(time.hour)-\(time.minute)")
+            scrollPage(up: false)
+            scrollPage(up: false)
+        }
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20), "The app did not relaunch")
+        app.tabBars.buttons["Profile"].tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reminders")).firstMatch
+        scrollUntilHittable(row)
+        row.tap()
+        XCTAssertTrue(waitForDisplayedTime("11:59"), "Saved reminder time was lost after relaunch")
+        if let expectedPending {
+            let countLabel = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "currently scheduled")).firstMatch
+            XCTAssertTrue(countLabel.waitForExistence(timeout: 8), "The scheduled reminder count is missing after relaunch")
+            XCTAssertEqual(countLabel.label, expectedPending, "Relaunch changed the scheduled reminder count")
+        }
+        snap("53-reminders-after-relaunch")
+    }
+
     /// Opens the remote Account screen. With the dev backend at
     /// http://localhost:8787 running, it also creates and deletes a real
     /// account through the UI. Completing the flow needs a real delivered code
@@ -612,7 +760,12 @@ final class FormaFlowTests: XCTestCase {
 
     /// Finishes onboarding on a fresh install, or waits for the main tabs when
     /// a previous run already created the on-device profile.
-    private func completeOnboardingIfNeeded() {
+    private func completeOnboardingIfNeeded(
+        reminderHour: String? = nil,
+        reminderMinute: String? = nil,
+        meridiem: String? = nil,
+        expectedReminderText: String? = nil
+    ) {
         let nameField = app.textFields["What should we call you?"]
         guard nameField.waitForExistence(timeout: 25) else {
             XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), "Neither onboarding nor the main app appeared")
@@ -637,11 +790,20 @@ final class FormaFlowTests: XCTestCase {
         tapButton("Continue")
         settle()
         snap("07-onboarding-preferences")
+        if let reminderHour, let reminderMinute {
+            adjustWheels(hour: reminderHour, minute: reminderMinute, meridiem: meridiem)
+        }
         // Signed-in accounts see an extra Community step before the review.
         advanceOnboardingIfNeeded()
         snap("08-onboarding-community")
         advanceOnboardingIfNeeded()
         snap("09-onboarding-review")
+        if let expectedReminderText {
+            let reviewReminder = app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS %@", "\(expectedReminderText) on training days")
+            ).firstMatch
+            XCTAssertTrue(reviewReminder.waitForExistence(timeout: 5), "Onboarding review did not show \(expectedReminderText)")
+        }
 
         tapButton("Build my plan", timeout: 10)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -731,9 +893,17 @@ final class FormaFlowTests: XCTestCase {
     private func scrollUntilHittable(_ element: XCUIElement, maxSwipes: Int = 8) {
         var swipes = 0
         while !(element.exists && element.isHittable) && swipes < maxSwipes {
-            app.swipeUp()
+            scrollPage(up: true)
             swipes += 1
         }
+    }
+
+    /// Scrolls along the right edge so the drag never lands on a wheel picker
+    /// and changes its value.
+    private func scrollPage(up: Bool) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.78 : 0.3))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: up ? 0.3 : 0.78))
+        start.press(forDuration: 0.01, thenDragTo: end)
     }
 
     private func snap(_ name: String) {
@@ -743,5 +913,4 @@ final class FormaFlowTests: XCTestCase {
         add(attachment)
     }
 
-    /// Temporary diagnostic for the gym selection entry point.
 }
