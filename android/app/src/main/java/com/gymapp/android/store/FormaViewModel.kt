@@ -89,6 +89,8 @@ data class FormaUiState(
     val pendingVerification: PendingVerificationState? = null,
     val pendingResetToken: String? = null,
     val localProfiles: List<Profile> = emptyList(),
+    /** Set while a new profile is being added; Back returns to this profile. */
+    val returnProfileId: String? = null,
     val favoriteExercises: Set<String> = emptySet(),
     val recentExercises: List<String> = emptyList(),
 ) {
@@ -324,6 +326,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                         plan = plan,
                         reminders = reminders,
                         localProfiles = repo.listProfiles(),
+                        returnProfileId = null,
                         onboardingOutcome = OnboardingOutcome(
                             planName = plan.name,
                             trainingDays = plan.daysPerWeek,
@@ -1056,6 +1059,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                     activeWorkout = workout,
                     workoutSummary = null,
                     onboardingOutcome = null,
+                    returnProfileId = null,
                     planError = null,
                     workoutError = null,
                 )
@@ -1068,12 +1072,16 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
     fun beginNewProfile() {
         val repo = repository ?: return
         val id = IDs.uuid()
+        val previous = _state.value.let { current ->
+            current.userId.takeIf { current.profile != null } ?: current.returnProfileId
+        }
         viewModelScope.launch {
             repo.setActiveProfileId(id)
             _state.update {
                 it.copy(
                     userId = id,
                     profile = null,
+                    returnProfileId = previous,
                     preferences = null,
                     plan = null,
                     sessions = emptyList(),
@@ -1086,6 +1094,42 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                     workoutError = null,
                 )
             }
+            publishWidgets()
+        }
+    }
+
+    /** Leaves a new profile that has not been saved and restores the last profile. */
+    fun cancelNewProfile() {
+        val repo = repository ?: return
+        val previous = _state.value.returnProfileId ?: return
+        viewModelScope.launch {
+            val profile = repo.getProfile(previous) ?: return@launch
+            repo.setActiveProfileId(previous)
+            val preferences = repo.getPreferences(previous)
+            val plan = repo.getActivePlan(previous)
+            val sessions = repo.getSessions(previous)
+            val reminders = repo.getReminderSettings(previous)
+            val progress = repo.listProgressRecords(previous)
+            val workout = repo.loadActiveWorkout(previous)
+            _state.update {
+                it.copy(
+                    userId = previous,
+                    profile = profile,
+                    preferences = preferences,
+                    plan = plan,
+                    sessions = sessions,
+                    reminders = reminders,
+                    progress = progress,
+                    activeWorkout = workout,
+                    workoutSummary = null,
+                    onboardingOutcome = null,
+                    returnProfileId = null,
+                    planError = null,
+                    workoutError = null,
+                    localProfiles = repo.listProfiles(),
+                )
+            }
+            rescheduleReminders(reminders)
             publishWidgets()
         }
     }

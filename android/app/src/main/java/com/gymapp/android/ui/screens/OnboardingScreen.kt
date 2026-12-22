@@ -2,6 +2,7 @@ package com.gymapp.android.ui.screens
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gymapp.android.community.CommunityUiState
 import com.gymapp.android.core.Formatters
 import com.gymapp.android.domain.Equipment
 import com.gymapp.android.domain.Experience
@@ -65,11 +68,14 @@ import com.gymapp.android.ui.components.FormaTextField
 import com.gymapp.android.ui.components.FormaTimePickerDialog
 import com.gymapp.android.ui.components.FormaToggle
 import com.gymapp.android.ui.components.IconButton
+import com.gymapp.android.ui.components.LoadingCard
 import com.gymapp.android.ui.components.NoticeBanner
 import com.gymapp.android.ui.components.Overline
 import com.gymapp.android.ui.components.PageHeading
 import com.gymapp.android.ui.components.PrimaryButton
 import com.gymapp.android.ui.components.StepperControl
+import com.gymapp.android.ui.components.TagLabel
+import com.gymapp.android.ui.components.TextButton
 import com.gymapp.android.ui.components.Wordmark
 import com.gymapp.android.ui.components.formatDeviceTime
 import com.gymapp.android.ui.components.formaClickable
@@ -79,6 +85,7 @@ import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
+import kotlinx.coroutines.delay
 
 private val durations = listOf(20, 30, 45, 60, 75)
 
@@ -92,7 +99,14 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
 
     val colors = FormaTheme.colors
     val context = LocalContext.current
-    val totalSteps = 7
+    val communityFlow by model.community.state.collectAsStateWithLifecycle()
+    val communityStepAvailable = state.accountConfigured && state.account?.emailVerified == true
+    val totalSteps = if (communityStepAvailable) 8 else 7
+    val canCancelNewProfile = state.returnProfileId != null && !state.isCompletingOnboarding
+
+    BackHandler(enabled = canCancelNewProfile && state.activeWorkout == null) {
+        model.cancelNewProfile()
+    }
 
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf("") }
@@ -238,7 +252,16 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        OnboardingHeader(step = step, totalSteps = totalSteps, onBack = { if (step > 0) step -= 1 })
+        OnboardingHeader(
+            step = step,
+            totalSteps = totalSteps,
+            onBack = { if (step > 0) step -= 1 },
+            onCancel = if (state.returnProfileId != null && step == 0 && !state.isCompletingOnboarding) {
+                { model.cancelNewProfile() }
+            } else {
+                null
+            },
+        )
 
         Column(
             Modifier
@@ -276,6 +299,22 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
                     remindersOn = remindersOn,
                     onRemindersOn = { remindersOn = it },
                 )
+                6 -> if (communityStepAvailable) {
+                    CommunityOnboardingStep(model = model, community = communityFlow)
+                } else {
+                    ReviewStep(
+                        name = name,
+                        age = age,
+                        experience = experience,
+                        environment = environment,
+                        days = days,
+                        minutes = minutes,
+                        equipment = equipment,
+                        remindersOn = remindersOn,
+                        reminderTime = reminderTime,
+                        avoidCount = avoid.size,
+                    )
+                }
                 else -> ReviewStep(
                     name = name,
                     age = age,
@@ -373,7 +412,7 @@ private fun FormaBottomSheet(onDismiss: () -> Unit, content: @Composable () -> U
 }
 
 @Composable
-private fun OnboardingHeader(step: Int, totalSteps: Int, onBack: () -> Unit) {
+private fun OnboardingHeader(step: Int, totalSteps: Int, onBack: () -> Unit, onCancel: (() -> Unit)? = null) {
     val colors = FormaTheme.colors
     val progress by animateFloatAsState((step + 1).toFloat() / totalSteps, label = "onboardingProgress")
     Column(
@@ -385,10 +424,10 @@ private fun OnboardingHeader(step: Int, totalSteps: Int, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (step > 0) {
-                IconButton(icon = "chevron.left", label = "Previous step", onClick = onBack)
-            } else {
-                Wordmark()
+            when {
+                step > 0 -> IconButton(icon = "chevron.left", label = "Previous step", onClick = onBack)
+                onCancel != null -> IconButton(icon = "chevron.left", label = "Back to profile", onClick = onCancel)
+                else -> Wordmark()
             }
             Spacer(Modifier.weight(1f))
             Text(
@@ -797,6 +836,133 @@ private fun ReviewStep(
             message = "Forma provides general fitness guidance, not medical advice. Stop any activity that causes pain, dizziness, or unusual shortness of breath, and seek appropriate professional help.",
             icon = "heart.text.square",
             accent = true,
+        )
+    }
+}
+
+// MARK: - Optional community step
+
+@Composable
+private fun CommunityOnboardingStep(model: FormaViewModel, community: CommunityUiState) {
+    val colors = FormaTheme.colors
+    val boot = community.bootstrap
+    val membership = boot?.membership
+    val prefs = boot?.preferences
+    val areas = boot?.areas.orEmpty()
+    val selectedLabel = membership?.gymName
+        ?: listOfNotNull(prefs?.area, prefs?.city)
+            .filter { it.isNotBlank() }
+            .joinToString(", ")
+            .takeIf { it.isNotEmpty() }
+
+    LaunchedEffect(Unit) {
+        if (community.bootstrap == null) model.community.refresh()
+        model.community.setGymQuery("")
+        model.community.setGymCity("")
+        model.community.searchGyms()
+    }
+
+    // Same debounce as iOS: wait until typing pauses, then search the server.
+    LaunchedEffect(community.gymQuery) {
+        if (community.gymQuery.isEmpty()) return@LaunchedEffect
+        delay(350)
+        model.community.searchGyms()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
+        StepIntro(
+            eyebrow = "Community (optional)",
+            title = "Find people who train nearby.",
+            subtitle = "Choose a gym or area to discover other members of the fitness community. Your selection does not reveal your live location or confirm that you are currently at that gym.",
+        )
+
+        if (selectedLabel != null) {
+            NoticeBanner(
+                message = "Selected $selectedLabel. You can change or remove this later in Community.",
+                icon = "checkmark.circle",
+                accent = true,
+            )
+        }
+
+        FormaTextField(
+            value = community.gymQuery,
+            onValueChange = model.community::setGymQuery,
+            placeholder = "Gym name or city",
+            label = "Search gyms",
+            capitalization = KeyboardCapitalization.Words,
+        )
+
+        val provider = community.gymProvider
+        if (provider != null && !provider.configured) {
+            NoticeBanner(
+                message = provider.reason ?: "Gym directory search is not configured on this server. Choose an area below or pick a gym later from Community settings.",
+                icon = "mappin.slash",
+            )
+        }
+
+        (community.gymError ?: community.error)?.let { ErrorBanner(message = it) }
+
+        when {
+            community.gymSearching && community.gymResults.isEmpty() -> LoadingCard(label = "Loading gyms and areas")
+            community.gymSearched && community.gymResults.isEmpty() -> Text(
+                "No verified gyms match yet. You can request one later from Community settings.",
+                style = bodyFont(13f),
+                color = colors.textSecondary,
+            )
+            else -> community.gymResults.take(8).forEach { gym ->
+                FormaCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(colors.accentSoft),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            FormaIcon("building.2", size = 14.dp, tint = colors.accentText)
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(gym.name, style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
+                            if (gym.locationText.isNotBlank()) {
+                                Text(gym.locationText, style = bodyFont(11f), color = colors.textSecondary)
+                            }
+                        }
+                        if (membership?.gymId == gym.id) {
+                            TagLabel(text = "Selected", color = colors.accentText)
+                        } else {
+                            TextButton(title = "Choose", onClick = { model.community.joinGym(gym.id) })
+                        }
+                    }
+                }
+            }
+        }
+
+        if (areas.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(
+                    "Or choose an area",
+                    style = bodyFont(11f, FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
+                    color = colors.textSecondary,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    areas.take(12).forEach { area ->
+                        FormaChip(
+                            label = "${area.area}, ${area.city}",
+                            selected = prefs?.area.equals(area.area, ignoreCase = true) &&
+                                prefs?.city.equals(area.city, ignoreCase = true),
+                            onClick = { model.community.setArea(area.city, area.area) },
+                        )
+                    }
+                }
+            }
+        }
+
+        OnboardingNote(
+            icon = "location.slash",
+            text = "Community is optional. Skip this and choose a gym or area later. Forma does not request location permission for Community.",
         )
     }
 }
