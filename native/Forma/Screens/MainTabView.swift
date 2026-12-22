@@ -112,11 +112,14 @@ struct HomeView: View {
                     if let startError {
                         ErrorBanner(message: startError)
                     }
-                    performanceSection
+                    // Today's workout is the first thing the screen answers.
+                    // Progress, history, shortcuts and device activity follow
+                    // in that order, so the first screen stays calm.
                     todaySection
                     weekSection
-                    quickActions
                     recentSection
+                    quickActions
+                    performanceSection
                     Text("Forma provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
                         .font(FormaFont.bodyFont(10.5))
                         .foregroundStyle(palette.textTertiary)
@@ -217,17 +220,17 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Today's performance
+    // MARK: - Today's activity (Apple Health, optional)
 
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             if model.healthOptIn && model.healthAvailable {
                 SectionHeader(
-                    title: "Today's performance",
+                    title: "Today's activity",
                     action: (label: "Refresh", action: { Task { await model.loadTodayHealth(force: true) } })
                 )
             } else {
-                SectionHeader(title: "Today's performance")
+                SectionHeader(title: "Today's activity")
             }
             performanceContent
         }

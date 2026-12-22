@@ -692,6 +692,118 @@ final class FormaFlowTests: XCTestCase {
         snap("24e8-global-discovery")
     }
 
+    /// Cross-platform parity check. Skips unless an existing account is passed
+    /// with TEST_RUNNER_FORMA_TEST_ACCOUNT_EMAIL / _PASSWORD. Signs in on iOS
+    /// with an account created on Android, verifies the same profile, gym and
+    /// conversation appear, then edits the display name when
+    /// TEST_RUNNER_FORMA_TEST_UPDATED_NAME is set so the Android client can be
+    /// checked for the realtime update.
+    func testCrossPlatformSignInAndCommunityParity() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let email = env["FORMA_TEST_ACCOUNT_EMAIL"], !email.isEmpty,
+              let password = env["FORMA_TEST_ACCOUNT_PASSWORD"], !password.isEmpty else {
+            throw XCTSkip("Set FORMA_TEST_ACCOUNT_EMAIL and FORMA_TEST_ACCOUNT_PASSWORD to run the cross-platform test.")
+        }
+        let displayName = env["FORMA_TEST_ACCOUNT_NAME"] ?? "Android Member"
+        let username = env["FORMA_TEST_ACCOUNT_USERNAME"] ?? "phase16primary"
+        let otherMember = env["FORMA_TEST_OTHER_MEMBER"] ?? "Second Member"
+        let updatedName = env["FORMA_TEST_UPDATED_NAME"] ?? ""
+
+        completeOnboardingIfNeeded()
+        app.tabBars.buttons["Profile"].tap()
+        openAccountSignedOut()
+
+        guard backendIsReachable() else {
+            throw XCTSkip("No backend answered; the cross-platform check was not run.")
+        }
+
+        let emailField = app.textFields["you@example.com"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 8), "Sign-in form did not appear")
+        emailField.tap()
+        if let current = emailField.value as? String, current != "you@example.com", !current.isEmpty {
+            emailField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 4))
+        }
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["Your password"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5), "Password field is missing")
+        passwordField.tap()
+        passwordField.typeText(password)
+        let submit = app.buttons.matching(NSPredicate(format: "label == %@", "Sign in")).allElementsBoundByIndex.last
+        XCTAssertNotNil(submit, "Sign in submit button is missing")
+        submit?.tap()
+        XCTAssertTrue(
+            app.staticTexts["VERIFIED"].waitForExistence(timeout: 25),
+            "Signing in on iOS with the Android-created account failed"
+        )
+        snap("60-cross-platform-signed-in")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+
+        app.tabBars.buttons["Community"].tap()
+        XCTAssertTrue(
+            app.staticTexts["Train together."].waitForExistence(timeout: 20),
+            "Community did not load for the shared account"
+        )
+        XCTAssertTrue(
+            app.staticTexts["Phase 16 Fitness"].waitForExistence(timeout: 15),
+            "The gym chosen on Android is missing on iOS"
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Members who picked the same gym"))
+                .firstMatch.waitForExistence(timeout: 10),
+            "Community statistics are missing"
+        )
+        snap("61-cross-platform-community")
+
+        app.buttons["Messages"].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts[otherMember].waitForExistence(timeout: 15),
+            "The Android conversation partner is missing on iOS"
+        )
+        snap("62-cross-platform-messages")
+        app.staticTexts[otherMember].firstMatch.tap()
+        XCTAssertTrue(
+            app.staticTexts["Hello from Android"].waitForExistence(timeout: 15),
+            "Messages sent on Android are missing in the iOS thread"
+        )
+        XCTAssertTrue(app.staticTexts["Reply from second account"].exists, "Replies are missing in the iOS thread")
+        snap("63-cross-platform-thread")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+
+        let settings = app.buttons["Community settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 8), "Community settings entry is missing")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Community settings"].waitForExistence(timeout: 8))
+        XCTAssertTrue(
+            app.staticTexts[displayName].waitForExistence(timeout: 10),
+            "The profile display name set on Android is missing on iOS"
+        )
+        XCTAssertTrue(app.staticTexts["@\(username)"].exists, "The username set on Android is missing on iOS")
+        snap("64-cross-platform-profile")
+
+        if !updatedName.isEmpty {
+            app.buttons["Edit profile"].firstMatch.tap()
+            XCTAssertTrue(app.navigationBars["Edit profile"].waitForExistence(timeout: 8), "Profile editor did not open")
+            let nameField = app.textFields["How members see your name"]
+            XCTAssertTrue(nameField.waitForExistence(timeout: 5), "Display name field did not load on iOS")
+            XCTAssertEqual(nameField.value as? String, displayName, "Display name field did not load the Android value")
+            nameField.tap()
+            nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: displayName.count + 4))
+            nameField.typeText(updatedName)
+            let save = app.buttons["Save profile"]
+            scrollUntilHittable(save)
+            save.tap()
+            XCTAssertTrue(
+                app.staticTexts[updatedName].waitForExistence(timeout: 15),
+                "The iOS profile edit did not save"
+            )
+            snap("65-cross-platform-profile-updated")
+        }
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+    }
+
     private func backendIsReachable() -> Bool {
         let origin = ProcessInfo.processInfo.environment["FORMA_TEST_API_URL"] ?? "http://localhost:8787"
         guard let url = URL(string: origin.hasSuffix("/") ? origin + "health" : origin + "/health") else { return false }

@@ -3,6 +3,7 @@ package com.gymapp.android.store
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.gymapp.android.community.CommunityController
 import com.gymapp.android.core.AppConfig
 import com.gymapp.android.core.FormaDate
 import com.gymapp.android.core.IDs
@@ -46,6 +47,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,6 +112,10 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
     private val reminderScheduler = ReminderScheduler(application)
     private var repository: LocalRepository? = null
     private var accountService: AccountService? = null
+    private var apiClient: ApiClient? = null
+
+    /** Community data lives in its own controller so account changes reset it cleanly. */
+    val community = CommunityController()
 
     private val accountConfigured = AppConfig.isBackendConfigured
 
@@ -128,7 +135,22 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (accountConfigured) {
-            accountService = AccountService(ApiClient(application, AppConfig.apiBaseUrl))
+            val client = ApiClient(application, AppConfig.apiBaseUrl)
+            apiClient = client
+            accountService = AccountService(client)
+        }
+        community.onSessionExpired = {
+            viewModelScope.launch {
+                _state.update {
+                    it.copy(account = null, accountError = "Your session expired. Sign in again.")
+                }
+            }
+        }
+        viewModelScope.launch {
+            community.setSession(apiClient, _state.value.account, this@FormaViewModel.viewModelScope)
+            state.map { it.account }.distinctUntilChanged().collect { account ->
+                community.setSession(apiClient, account, this@FormaViewModel.viewModelScope)
+            }
         }
         bootstrap()
     }

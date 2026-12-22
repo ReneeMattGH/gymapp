@@ -112,6 +112,9 @@ private class TokenRefreshAuthenticator(
 
 class ApiClient(context: Context, baseUrl: String) {
     val tokenStore = SecureTokenStore(context)
+
+    /** Origin used for the realtime socket, without a trailing slash. */
+    val baseUrl: String = baseUrl.trimEnd('/')
     private val normalizedBase = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
 
     private val bareClient = OkHttpClient.Builder()
@@ -125,12 +128,15 @@ class ApiClient(context: Context, baseUrl: String) {
         .authenticator(TokenRefreshAuthenticator(tokenStore, normalizedBase.trimEnd('/'), bareClient))
         .build()
 
-    val authApi: AuthApi = Retrofit.Builder()
+    private val retrofit: Retrofit = Retrofit.Builder()
         .baseUrl(normalizedBase)
         .client(client)
         .addConverterFactory(ApiJson.asConverterFactory("application/json".toMediaType()))
         .build()
-        .create(AuthApi::class.java)
+
+    val authApi: AuthApi = retrofit.create(AuthApi::class.java)
+
+    val communityApi: CommunityApi = retrofit.create(CommunityApi::class.java)
 
     suspend fun <T> call(block: suspend () -> T): T = try {
         block()

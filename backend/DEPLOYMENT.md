@@ -6,6 +6,16 @@ in a live environment and there is no deployed URL yet. The files and steps
 below are everything needed to complete the deployment; no values in this
 document are invented.
 
+Deployment configuration reviewed in this phase:
+
+- `render.yaml` sets `rootDir: backend`. Blueprint paths are relative to the
+  repository root, so this is what makes `./Dockerfile`, `dockerContext: .` and
+  `preDeployCommand` resolve inside `backend/`.
+- Production config validation now rejects a placeholder `MAIL_FROM` when a mail
+  provider is configured, and requires an HTTPS `PUBLIC_BASE_URL`.
+- `npm audit --omit=dev` reports 0 vulnerabilities after moving to
+  `nodemailer` 10.6.10 and `zod` 4.6.7.
+
 ## Provider
 
 One provider: **Render**.
@@ -133,13 +143,26 @@ Auth routes: `POST /api/v1/auth/register`, `/login`, `/logout`, `/refresh`,
 - Logs: Render dashboard `Logs` (also streamable). Request logs are pino JSON;
   errors include `userId`/`requestId` but never tokens, passwords or OTPs.
 - Health: Render polls `/health`; a failing check stops routing to the instance.
-- Restarts: Render restarts a crashed process automatically; the Docker image
-  runs as the non-root `forma` user with no writable application code.
-- Backups: enable Render Postgres automated backups on the database; Render
-  keeps daily backups according to the plan. Restore from
-  `forma-postgres > Backups`.
+  `/health` returns 503 when Postgres is unreachable or when production has no
+  mail provider configured.
+- Restarts: Render restarts a crashed process automatically. SIGTERM triggers a
+  graceful close of Socket.IO, HTTP and the Postgres pool; Render waits up to
+  `maxShutdownDelaySeconds: 20`. The Docker image runs as the non-root `forma`
+  user with no writable application code.
+- Rate limiting: limits are stored in process memory. The Render service runs
+  one instance, so they apply across all requests. If the service is scaled to
+  more than one instance, move limits to a shared store (for example Postgres or
+  Redis).
+- Backups: paid Render Postgres plans include continuous backups with
+  point-in-time recovery (PITR). Confirm the recovery window in
+  `forma-postgres > Recovery` and restore to a new database from there rather
+  than overwriting production. For an independent logical backup, run
+  `pg_dump "$DATABASE_URL" --format=custom --file=forma-$(date +%F).dump` from a
+  workstation or a scheduled Render Cron Job and store the file outside Render.
+  This workspace did not run or verify a cloud restore.
 - Uploads: `/var/data/uploads` is a persistent Render disk so avatars survive
-  redeploys.
+  redeploys. Back up this disk separately if avatars matter; database rows
+  store only the URL.
 
 ## 5. Redeploying
 
@@ -148,7 +171,12 @@ pre-deploy migration, and switches traffic only after `/health` passes. To roll
 back, use Render's deploy history to redeploy a previous image, then re-run any
 reverted migrations deliberately (they are forward-only).
 
-## 6. Point the iOS app at production
+## 6. Point the iOS and Android apps at production
+
+Both apps must use the same deployed HTTPS origin, for example
+`https://forma-api.onrender.com` or `https://api.yourdomain.com`.
+
+### iOS
 
 The app reads `FORMA_API_URL` from its Info.plist, injected from the build
 setting of the same name. Debug keeps `http://localhost:8787` for the
@@ -164,6 +192,25 @@ FORMA_API_URL=https://YOUR-ORIGIN FORMA_BUILD_CHANNEL=production \
 A Release build fails if the value is not HTTPS, is a loopback/private/LAN
 host, ends in `.local`, or uses port 8787. `AppConfig` also refuses such a URL
 at runtime, so a misconfigured build cannot silently talk to a Mac.
+
+### Android
+
+The Gradle property `forma.apiUrl` or the environment variable `FORMA_API_URL`
+sets the API origin. Debug builds default to `http://10.0.2.2:8787` (the host
+machine from the emulator). Release builds must set it explicitly; the build
+fails for non-HTTPS, loopback, private-LAN, `.local` or port-8787 values, and
+`AppConfig` fails closed at runtime as well. Release builds also need a signing
+configuration before they can be installed or uploaded to Play Console:
+
+```bash
+cd android
+FORMA_API_URL=https://YOUR-ORIGIN ./gradlew :app:bundleRelease
+# or :app:assembleRelease for an APK
+```
+
+Without a `signingConfig` the release output is unsigned. Create an upload
+keystore, keep it outside Git, and add a release signing config through
+`~/.gradle/gradle.properties` or CI secrets.
 
 ## Local end-to-end verification without cloud credentials
 
@@ -194,6 +241,22 @@ The sink is a test tool, not a mail provider. Without a sink or
 account was verified. Production still requires a real provider (Resend or
 SMTP).
 
+## Email templates and throttling
+
+- Verification email: subject `Your Forma verification code`, plain text plus an
+  HTML version with the six-digit code, expiry and a single-use notice. Plain
+  text always contains the code, so mail clients that block HTML still work.
+- Password reset email: subject `Reset your Forma password`, plain text plus an
+  HTML button and fallback link using `APP_LINK_BASE` (default `forma://auth`).
+- Password reset links: 60-minute lifetime, single use, stored SHA-256 hashed,
+  newest link invalidates older links, 60-second per-account email cooldown,
+  and a failed delivery invalidates the undelivered link.
+- OTP: 10-minute lifetime, single active challenge, resend invalidates the old
+  code, 60-second cooldown, 5 attempts, 5 sends/hour per account.
+- `npm run mail:test -- you@example.com` sends one plain-text test message with
+  the configured provider and reports the provider response. This workspace has
+  no provider credentials, so real-inbox delivery is **not verified**.
+
 ## Security notes
 
 - Passwords use Argon2id; access tokens are opaque and stored SHA-256 hashed;
@@ -204,6 +267,14 @@ SMTP).
   and verify responses do not reveal whether an address exists.
 - OTP endpoints and Community REST/realtime require `email_verified_at`; an
   unverified account gets 403 `email_not_verified`.
+- Authorization lives in SQL helpers and per-user queries, because this backend
+  uses PostgreSQL directly (not Supabase). Cross-account isolation, blocks,
+  suspension, age bands, conversation membership and admin-only routes are
+  tested in `backend/tests` (51 tests).
+- Avatar uploads accept JPEG/PNG up to 5 MB and now verify file magic bytes,
+  not only the client-supplied content type. Files are served read-only under
+  `/uploads` with `X-Content-Type-Options: nosniff` from Helmet.
+- Malformed JSON returns 400 and oversized bodies return 413.
 - Secrets live only in Render's environment and in the Resend dashboard. The
-  iOS app holds no email-provider key; it only calls the Forma API.
-- HTTPS only in production; JWT/bearer tokens never appear in logs.
+  mobile apps hold no email-provider key; they only call the Forma API.
+- HTTPS only in production; bearer tokens never appear in logs.

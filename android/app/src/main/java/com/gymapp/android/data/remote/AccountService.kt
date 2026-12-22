@@ -27,7 +27,8 @@ class AccountService(private val api: ApiClient) {
     val tokenStore: SecureTokenStore get() = api.tokenStore
 
     suspend fun restoreSession(): AccountUser? {
-        if (api.tokenStore.load() == null) {
+        val session = api.tokenStore.load()
+        if (session == null) {
             _currentUser.value = null
             return null
         }
@@ -40,8 +41,15 @@ class AccountService(private val api: ApiClient) {
             if (error.isUnauthorized) {
                 api.tokenStore.clear()
                 _currentUser.value = null
+                null
+            } else {
+                // Tokens are only stored after the backend verified the account.
+                // Keep that account visible while the server is unreachable so
+                // an offline launch does not look like a sign-out.
+                val cached = AccountUser(session.userId, session.email, null, true)
+                _currentUser.value = cached
+                cached
             }
-            null
         }
     }
 

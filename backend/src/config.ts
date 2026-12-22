@@ -84,11 +84,23 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid configuration: ${details}`);
   }
   const value = parsed.data;
-  if (value.NODE_ENV === 'production' && value.SMTP_URL) {
-    const host = new URL(value.SMTP_URL).hostname.toLowerCase();
-    if (host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.')
-      || host.endsWith('.local')) {
-      throw new Error('Invalid configuration: SMTP_URL must not point at a local host in production');
+  if (value.NODE_ENV === 'production') {
+    if (value.SMTP_URL) {
+      const host = new URL(value.SMTP_URL).hostname.toLowerCase();
+      if (host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.')
+        || host.endsWith('.local')) {
+        throw new Error('Invalid configuration: SMTP_URL must not point at a local host in production');
+      }
+    }
+    // A provider is configured, so delivery will be attempted with this
+    // sender. The placeholder address is never a verified sender.
+    if ((value.SMTP_URL || value.RESEND_API_KEY) && value.MAIL_FROM.includes('no-reply@example.com')) {
+      throw new Error(
+        'Invalid configuration: MAIL_FROM must be a verified sender on your own domain in production',
+      );
+    }
+    if (value.PUBLIC_BASE_URL && !value.PUBLIC_BASE_URL.startsWith('https://')) {
+      throw new Error('Invalid configuration: PUBLIC_BASE_URL must use https in production');
     }
   }
   return {

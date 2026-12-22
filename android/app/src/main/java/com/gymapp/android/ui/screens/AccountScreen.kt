@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gymapp.android.core.AppConfig
 import com.gymapp.android.data.remote.AccountUser
 import com.gymapp.android.data.remote.PendingVerificationState
 import com.gymapp.android.store.FormaUiState
@@ -168,7 +169,7 @@ fun AccountScreen(
                 error?.let { ErrorBanner(message = it) }
 
                 when {
-                    !state.accountConfigured -> UnavailableCard()
+                    !state.accountConfigured -> UnavailableCard(hint = AppConfig.configurationIssue)
 
                     state.pendingVerification != null -> OtpCard(
                         model = model,
@@ -438,13 +439,13 @@ fun AccountScreen(
 }
 
 @Composable
-private fun UnavailableCard() {
+private fun UnavailableCard(hint: String?) {
     val colors = FormaTheme.colors
     FormaCard(style = com.gymapp.android.ui.components.CardStyle.RAISED) {
         FormaIcon("network.slash", size = 28.dp, tint = colors.accentText)
         Text("Accounts need the Forma backend", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
         Text(
-            "This build has no backend URL, so there is nothing to sign in to. The app is fully usable without an account: plans, workouts, check-ins and reminders are stored in the on-device database.",
+            hint ?: "This build has no backend URL, so there is nothing to sign in to. The app is fully usable without an account: plans, workouts, check-ins and reminders are stored in the on-device database.",
             style = bodyFont(13f),
             color = colors.textSecondary,
         )

@@ -92,6 +92,74 @@ function generateOtpCode(): string {
   return randomInt(0, 1_000_000).toString().padStart(6, '0');
 }
 
+function escapeHtml(value: string): string {
+  const map: Record<string, string> = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  };
+  return value.replace(/[&<>"']/g, (char) => map[char] ?? char);
+}
+
+/** Brand-neutral HTML shell. Inline styles work in Gmail, Apple Mail and Outlook. */
+function emailShell(heading: string, body: string): string {
+  return [
+    '<div style="margin:0;padding:24px;background:#0f1115;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">',
+    '<div style="max-width:520px;margin:0 auto;background:#171a21;border-radius:16px;padding:28px;color:#e7e9ee;">',
+    '<p style="margin:0 0 20px;font-size:12px;letter-spacing:0.14em;color:#9aa3b2;text-transform:uppercase;">Forma</p>',
+    `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#ffffff;">${escapeHtml(heading)}</h1>`,
+    body,
+    '<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#8b93a3;">If you did not request this, you can ignore this email.</p>',
+    '</div>',
+    '</div>',
+  ].join('');
+}
+
+function otpEmail(code: string, minutes: number): { subject: string; text: string; html: string } {
+  return {
+    subject: 'Your Forma verification code',
+    text: [
+      `Your Forma verification code is ${code}.`,
+      '',
+      `Enter it in the app. The code expires in ${minutes} minutes and can be used once.`,
+      'If you did not try to create a Forma account, you can ignore this email.',
+    ].join('\n'),
+    html: emailShell(
+      'Verify your email',
+      [
+        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Enter this six-digit code in Forma:</p>',
+        `<p style="margin:0 0 20px;font-size:34px;letter-spacing:0.28em;font-weight:600;color:#ffffff;">${escapeHtml(code)}</p>`,
+        `<p style="margin:0;font-size:14px;line-height:1.5;color:#c3c9d4;">The code expires in ${minutes} minutes and can be used once.</p>`,
+      ].join(''),
+    ),
+  };
+}
+
+function passwordResetEmail(link: string): { subject: string; text: string; html: string } {
+  return {
+    subject: 'Reset your Forma password',
+    text: [
+      'Open this link in Forma to choose a new password:',
+      link,
+      '',
+      'The link expires in one hour. If you did not request this, ignore this message.',
+    ].join('\n'),
+    html: emailShell(
+      'Reset your password',
+      [
+        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Open this link in Forma to choose a new password:</p>',
+        `<p style="margin:0 0 20px;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#d7ff5f;color:#11130f;font-weight:600;text-decoration:none;">Choose a new password</a></p>`,
+        `<p style="margin:0;font-size:13px;line-height:1.5;color:#8b93a3;word-break:break-all;">${escapeHtml(link)}</p>`,
+        '<p style="margin:16px 0 0;font-size:14px;line-height:1.5;color:#c3c9d4;">The link expires in one hour.</p>',
+      ].join(''),
+    ),
+  };
+}
+
+const RESET_COOLDOWN_MS = 60_000;
+
 function invalidOtp(): AppError {
   return badRequest('invalid_otp', 'That code is incorrect or has expired. Try again.');
 }
@@ -218,16 +286,7 @@ export function createAuthService(options: {
     }
 
     try {
-      await mailer.send({
-        to: user.email,
-        subject: 'Your Forma verification code',
-        text: [
-          `Your Forma verification code is ${code}.`,
-          '',
-          `Enter it in the app. The code expires in ${config.otpTtlMinutes} minutes and can be used once.`,
-          'If you did not try to create a Forma account, you can ignore this email.',
-        ].join('\n'),
-      });
+      await mailer.send({ to: user.email, ...otpEmail(code, config.otpTtlMinutes) });
     } catch (error) {
       await pool
         .query(
@@ -651,22 +710,46 @@ export function createAuthService(options: {
       }
       const user = await findUserByEmail(email);
       if (!user) return;
-      const token = generateToken();
-      await pool.query(
-        `INSERT INTO password_resets (user_id, token_hash, expires_at)
-         VALUES ($1, $2, $3)`,
-        [user.id, hashToken(token), new Date(Date.now() + RESET_TTL_MS)],
+      // Per-account cooldown: extra requests within the window are accepted
+      // silently, so an attacker cannot flood one inbox or probe accounts.
+      const recent = await pool.query<{ created_at: Date }>(
+        'SELECT created_at FROM password_resets WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+        [user.id],
       );
-      await mailer.send({
-        to: user.email,
-        subject: 'Reset your Forma password',
-        text: [
-          'Open this link in Forma to choose a new password:',
-          `${config.appLinkBase}/reset-password?token=${token}`,
-          '',
-          'The link expires in one hour. If you did not request this, ignore this message.',
-        ].join('\n'),
-      });
+      const latest = recent.rows[0];
+      if (latest && Date.now() - latest.created_at.getTime() < RESET_COOLDOWN_MS) return;
+      const token = generateToken();
+      const tokenHash = hashToken(token);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        // Only the newest link stays usable.
+        await client.query(
+          'UPDATE password_resets SET consumed_at = now() WHERE user_id = $1 AND consumed_at IS NULL',
+          [user.id],
+        );
+        await client.query(
+          `INSERT INTO password_resets (user_id, token_hash, expires_at)
+           VALUES ($1, $2, $3)`,
+          [user.id, tokenHash, new Date(Date.now() + RESET_TTL_MS)],
+        );
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+      const mail = passwordResetEmail(`${config.appLinkBase}/reset-password?token=${token}`);
+      try {
+        await mailer.send({ to: user.email, ...mail });
+      } catch (error) {
+        // No message left the server, so do not let the undelivered link work.
+        await pool
+          .query('UPDATE password_resets SET consumed_at = now() WHERE token_hash = $1', [tokenHash])
+          .catch(() => undefined);
+        throw error;
+      }
     },
 
     async resetPassword(token: string, newPassword: string): Promise<void> {

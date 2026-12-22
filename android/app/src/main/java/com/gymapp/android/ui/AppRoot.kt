@@ -55,6 +55,7 @@ import com.gymapp.android.ui.components.Wordmark
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.screens.AccountScreen
 import com.gymapp.android.ui.screens.ActiveWorkoutScreen
+import com.gymapp.android.ui.screens.CommunityScreen
 import com.gymapp.android.ui.screens.ExerciseDetailScreen
 import com.gymapp.android.ui.screens.HomeScreen
 import com.gymapp.android.ui.screens.LibraryScreen
@@ -77,6 +78,7 @@ import com.gymapp.android.ui.theme.displayFont
 object Routes {
     const val HOME = "home"
     const val WORKOUTS = "workouts"
+    const val COMMUNITY = "community"
     const val PROGRESS = "progress"
     const val PROFILE = "profile"
     const val LIBRARY = "library"
@@ -209,7 +211,7 @@ private fun MainShell(
 ) {
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
-    val showTabs = route in setOf(Routes.HOME, Routes.WORKOUTS, Routes.PROGRESS, Routes.PROFILE)
+    val showTabs = route in setOf(Routes.HOME, Routes.WORKOUTS, Routes.COMMUNITY, Routes.PROGRESS, Routes.PROFILE)
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
@@ -234,6 +236,13 @@ private fun MainShell(
                         onOpenDay = { navController.navigate(Routes.planDay(it)) },
                         onOpenLibrary = { navController.navigate(Routes.LIBRARY) },
                         onOpenBuilder = { navController.navigate(Routes.PLAN_BUILDER) },
+                    )
+                }
+                composable(Routes.COMMUNITY) {
+                    CommunityScreen(
+                        model = model,
+                        state = state,
+                        onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
                     )
                 }
                 composable(Routes.PROGRESS) {
@@ -340,6 +349,7 @@ private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
     val items = listOf(
         Triple(Routes.HOME, "house", "Home"),
         Triple(Routes.WORKOUTS, "dumbbell", "Workouts"),
+        Triple(Routes.COMMUNITY, "person.2", "Community"),
         Triple(Routes.PROGRESS, "chart.line.uptrend.xyaxis", "Progress"),
         Triple(Routes.PROFILE, "person.crop.circle", "Profile"),
     )
@@ -358,7 +368,7 @@ private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
                 val active = selected == route
                 Column(
                     Modifier
-                        .width(84.dp)
+                        .weight(1f)
                         .formaClickable { if (!active) onSelect(route) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,

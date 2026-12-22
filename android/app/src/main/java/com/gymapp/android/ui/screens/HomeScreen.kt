@@ -157,23 +157,6 @@ fun HomeScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            QuickAction(
-                icon = "figure.strengthtraining.traditional",
-                title = "Exercise library",
-                detail = "Form guides",
-                modifier = Modifier.weight(1f),
-                onClick = onOpenLibrary,
-            )
-            QuickAction(
-                icon = "leaf",
-                title = "Recovery",
-                detail = "Mobility & rest",
-                modifier = Modifier.weight(1f),
-                onClick = onOpenRecovery,
-            )
-        }
-
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SectionHeader(title = "Recent sessions", actionLabel = "See all", onAction = onOpenProgress)
             if (state.completedSessions.isEmpty()) {
@@ -190,6 +173,26 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionHeader(title = "Shortcuts")
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                QuickAction(
+                    icon = "figure.strengthtraining.traditional",
+                    title = "Exercise library",
+                    detail = "Form guides",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenLibrary,
+                )
+                QuickAction(
+                    icon = "leaf",
+                    title = "Recovery",
+                    detail = "Mobility & rest",
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenRecovery,
+                )
             }
         }
 

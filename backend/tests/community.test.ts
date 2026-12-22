@@ -915,6 +915,186 @@ describe('community API', () => {
     assert.equal(badScope.status, 400);
   });
 
+  it('validates uploaded avatar bytes and rejects non-images', async () => {
+    const member = await readyMember('avatarmember');
+
+    const fake = await request(app)
+      .post('/api/v1/community/profile/avatar')
+      .set(auth(member))
+      .set('content-type', 'image/png')
+      .send(Buffer.from('<html><script>alert(1)</script></html>'));
+    assert.equal(fake.status, 400, fake.text);
+    assert.equal(fake.body.error.code, 'invalid_image');
+
+    const png = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      Buffer.from([0x00, 0x00, 0x00, 0x0d]),
+    ]);
+    const accepted = await request(app)
+      .post('/api/v1/community/profile/avatar')
+      .set(auth(member))
+      .set('content-type', 'image/png')
+      .send(png);
+    assert.equal(accepted.status, 201, accepted.text);
+    assert.match(accepted.body.avatar_url, /\/uploads\/[a-f0-9-]+\.png$/);
+
+    const wrongType = await request(app)
+      .post('/api/v1/community/profile/avatar')
+      .set(auth(member))
+      .set('content-type', 'text/html')
+      .send('<html></html>');
+    assert.equal(wrongType.status, 400);
+  });
+
+  it('answers 404 for blocking an unknown member and hides unreadable posts', async () => {
+    const member = await readyMember('targets');
+    const stranger = await readyMember('outsider', 'Anna Nagar');
+
+    const missingBlock = await request(app)
+      .post('/api/v1/community/blocks')
+      .set(auth(member))
+      .send({ target: '00000000-0000-4000-8000-000000000077', blocked: true });
+    assert.equal(missingBlock.status, 404, missingBlock.text);
+
+    const postId = '00000000-0000-4000-8000-000000000078';
+    const created = await request(app)
+      .post('/api/v1/community/posts')
+      .set(auth(member))
+      .send({ id: postId, content: 'Private to my area.', kind: 'update' });
+    assert.equal(created.status, 201, created.text);
+
+    const unauthorizedHide = await request(app)
+      .post(`/api/v1/community/posts/${postId}/hide`)
+      .set(auth(stranger))
+      .send({ hidden: true });
+    assert.equal(unauthorizedHide.status, 404, 'a member must not hide a post they cannot read');
+
+    const missingHide = await request(app)
+      .post('/api/v1/community/posts/00000000-0000-4000-8000-000000000079/hide')
+      .set(auth(member))
+      .send({ hidden: true });
+    assert.equal(missingHide.status, 404, missingHide.text);
+
+    const ownHide = await request(app)
+      .post(`/api/v1/community/posts/${postId}/hide`)
+      .set(auth(member))
+      .send({ hidden: true });
+    assert.equal(ownHide.status, 204, ownHide.text);
+  });
+
+  it('stops message history access after a block and notifies the same account of profile edits', async () => {
+    const a = await readyMember('blockedreader');
+    const b = await readyMember('blockingreader');
+    const { conversationId } = await connectPair(a, b);
+    const sent = await request(app)
+      .post(`/api/v1/community/conversations/${conversationId}/messages`)
+      .set(auth(a))
+      .send({ id: '00000000-0000-4000-8000-000000000071', body: 'Before the block.' });
+    assert.equal(sent.status, 201, sent.text);
+
+    const blocked = await request(app)
+      .post('/api/v1/community/blocks')
+      .set(auth(b))
+      .send({ target: a.userId, blocked: true });
+    assert.equal(blocked.status, 204);
+
+    const readAfterBlock = await request(app)
+      .get(`/api/v1/community/conversations/${conversationId}/messages`)
+      .set(auth(a));
+    assert.equal(readAfterBlock.status, 404, 'a blocked member must not read the conversation');
+
+    const readByBlocker = await request(app)
+      .get(`/api/v1/community/conversations/${conversationId}/messages`)
+      .set(auth(b));
+    assert.equal(readByBlocker.status, 404, 'the blocker must not read a blocked conversation either');
+
+    const before = realtime.eventsFor(a.userId, 'activity').length;
+    await request(app)
+      .put('/api/v1/community/profile')
+      .set(auth(a))
+      .send({ username: 'blockedreader', displayName: 'Updated Name', interests: [], categories: [], age: 30 })
+      .expect(200);
+    const events = realtime.eventsFor(a.userId, 'activity').slice(before) as Array<{ kind?: string }>;
+    assert.ok(
+      events.some((event) => event.kind === 'profile_updated'),
+      'a profile edit must signal the account so its other devices refresh',
+    );
+  });
+
+  it('refuses to accept a request once the requester is suspended', async () => {
+    const admin = await register('admin', ADMIN_EMAIL);
+    const requester = await readyMember('suspendrequester');
+    const recipient = await readyMember('suspendrecipient');
+
+    const sent = await request(app)
+      .post('/api/v1/community/connections')
+      .set(auth(requester))
+      .send({ target: recipient.userId });
+    assert.equal(sent.status, 201, sent.text);
+
+    const suspend = await request(app)
+      .post(`/api/v1/community/admin/users/${requester.userId}/suspension`)
+      .set(auth(admin))
+      .send({ suspended: true, reason: 'Spam' });
+    assert.equal(suspend.status, 204, suspend.text);
+
+    const accepted = await request(app)
+      .post(`/api/v1/community/connections/${sent.body.connection_id}/respond`)
+      .set(auth(recipient))
+      .send({ accept: true });
+    assert.equal(accepted.status, 403, accepted.text);
+
+    const stillPending = await pool.query<{ status: string }>(
+      'SELECT status FROM community_connections WHERE id = $1',
+      [sent.body.connection_id],
+    );
+    assert.equal(stillPending.rows[0]?.status, 'pending');
+  });
+
+  it('ignores client-supplied user ids and blocks foreign request handling', async () => {
+    const a = await readyMember('scopeowner');
+    const b = await readyMember('scopetarget');
+    const outsider = await readyMember('scopeoutsider');
+
+    const profile = await request(app)
+      .put('/api/v1/community/profile')
+      .set(auth(outsider))
+      .send({
+        userId: b.userId,
+        user_id: b.userId,
+        username: 'scopedname',
+        displayName: 'Scoped Outsider',
+        interests: [],
+        categories: [],
+        age: 30,
+      });
+    assert.equal(profile.status, 200, profile.text);
+    assert.equal(profile.body.user_id, outsider.userId, 'a profile write must always target the session user');
+    const target = await pool.query<{ username: string }>(
+      'SELECT username FROM community_profiles WHERE user_id = $1',
+      [b.userId],
+    );
+    assert.equal(target.rows[0]?.username, 'scopetarget');
+
+    const sent = await request(app)
+      .post('/api/v1/community/connections')
+      .set(auth(a))
+      .send({ target: b.userId });
+    assert.equal(sent.status, 201, sent.text);
+
+    const hijack = await request(app)
+      .post(`/api/v1/community/connections/${sent.body.connection_id}/respond`)
+      .set(auth(outsider))
+      .send({ accept: true });
+    assert.equal(hijack.status, 404, 'only the recipient can respond to a request');
+
+    const editOtherPost = await request(app)
+      .patch('/api/v1/community/posts/00000000-0000-4000-8000-000000000081')
+      .set(auth(outsider))
+      .send({ content: 'edited' });
+    assert.equal(editOtherPost.status, 404);
+  });
+
   it('streams messages to the authenticated recipient over Socket.IO', async () => {
     const a = await readyMember('nila');
     const b = await readyMember('omar');

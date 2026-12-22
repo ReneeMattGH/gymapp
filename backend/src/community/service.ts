@@ -62,6 +62,16 @@ function searchTokens(query: string): string[] {
 
 const RADIUS_KM = new Set([2, 5, 10, 25, 50]);
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function looksLikePng(data: Buffer): boolean {
+  return data.length >= PNG_SIGNATURE.length && data.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
+}
+
+function looksLikeJpeg(data: Buffer): boolean {
+  return data.length >= 3 && data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff;
+}
+
 function radiusKm(value: number | undefined): number {
   const rounded = Math.round(value ?? 5);
   return RADIUS_KM.has(rounded) ? rounded : Math.min(Math.max(rounded, 1), 100);
@@ -315,6 +325,25 @@ export function createCommunityService(options: {
       ],
     );
     return result.rows;
+  }
+
+  /** A conversation is visible only to its two members while neither has blocked the other. */
+  async function canAccessConversation(viewer: CommunityViewer, conversationId: string): Promise<boolean> {
+    const result = await pool.query<{ ok: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+           FROM community_conversations conv
+           JOIN community_connections c ON c.id = conv.connection_id
+          WHERE conv.id = $1
+            AND (c.requester_id = $2 OR c.recipient_id = $2)
+            AND community_not_blocked(
+                  $2,
+                  CASE WHEN c.requester_id = $2 THEN c.recipient_id ELSE c.requester_id END
+                )
+       ) AS ok`,
+      [conversationId, viewer.userId],
+    );
+    return result.rows[0]?.ok ?? false;
   }
 
   async function connectionList(viewer: CommunityViewer): Promise<Row[]> {
@@ -1009,6 +1038,7 @@ export function createCommunityService(options: {
           );
         }
         await client.query('COMMIT');
+        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
@@ -1051,6 +1081,7 @@ export function createCommunityService(options: {
           }
         }
         await client.query('COMMIT');
+        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
@@ -1061,6 +1092,7 @@ export function createCommunityService(options: {
 
     async leaveGym(viewer: CommunityViewer): Promise<void> {
       await pool.query('DELETE FROM gym_memberships WHERE user_id = $1', [viewer.userId]);
+      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
     },
 
     async setArea(viewer: CommunityViewer, cityInput: string, areaInput: string): Promise<void> {
@@ -1073,6 +1105,7 @@ export function createCommunityService(options: {
          ON CONFLICT (user_id) DO UPDATE SET city = excluded.city, area = excluded.area, updated_at = now()`,
         [viewer.userId, city, area],
       );
+      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
     },
 
     async saveProfile(
@@ -1155,9 +1188,13 @@ export function createCommunityService(options: {
           [viewer.userId, ageBand],
         );
         await client.query('COMMIT');
+        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
         return saved.rows[0]!;
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
+        if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
+          throw badRequest('username_taken', 'That username is already taken.');
+        }
         throw error;
       } finally {
         client.release();
@@ -1222,11 +1259,20 @@ export function createCommunityService(options: {
           input.notifyLikes,
         ],
       );
+      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
       return saved.rows[0]!;
     },
 
     async uploadAvatar(viewer: CommunityViewer, data: Buffer, contentType: string): Promise<string> {
       await requireActive(viewer.userId, 'change its community profile');
+      // The content type is supplied by the client, so check the file signature
+      // as well. A renamed HTML or script file must never be stored as an image.
+      if (contentType === 'image/png' && !looksLikePng(data)) {
+        throw badRequest('invalid_image', 'Send a valid PNG image.');
+      }
+      if (contentType === 'image/jpeg' && !looksLikeJpeg(data)) {
+        throw badRequest('invalid_image', 'Send a valid JPEG image.');
+      }
       const extension = contentType === 'image/png' ? 'png' : 'jpg';
       const fileName = `${viewer.userId}-${randomUUID()}.${extension}`;
       await mkdir(config.uploadDir, { recursive: true });
@@ -1297,6 +1343,7 @@ export function createCommunityService(options: {
     },
 
     async respondToConnection(viewer: CommunityViewer, id: string, accept: boolean): Promise<Row> {
+      await requireActive(viewer.userId, 'respond to connection requests');
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
@@ -1307,10 +1354,14 @@ export function createCommunityService(options: {
         );
         const connection = found.rows[0];
         if (!connection) throw notFound('This request is no longer available.');
-        const allowed = await client.query<{ ok: boolean }>(
-          'SELECT community_not_blocked($1, $2) AS ok', [viewer.userId, connection.requester_id],
+        const allowed = await client.query<{ ok: boolean; active: boolean }>(
+          `SELECT community_not_blocked($1, $2) AS ok,
+                  NOT community_is_suspended($2) AS active`,
+          [viewer.userId, connection.requester_id],
         );
-        if (!allowed.rows[0]?.ok) throw forbidden('This request is not available.');
+        if (!allowed.rows[0]?.ok || !allowed.rows[0]?.active) {
+          throw forbidden('This request is not available.');
+        }
         const updated = await client.query<Row>(
           `UPDATE community_connections SET status = $2, responded_at = now()
             WHERE id = $1 RETURNING *`,
@@ -1378,6 +1429,8 @@ export function createCommunityService(options: {
 
     async block(viewer: CommunityViewer, target: string, blocked: boolean): Promise<void> {
       if (target === viewer.userId) throw badRequest('invalid_target', 'Choose another member.');
+      const targetExists = await pool.query('SELECT 1 FROM users WHERE id = $1', [target]);
+      if (targetExists.rowCount === 0) throw notFound('That member could not be found.');
       if (blocked) {
         await pool.query(
           `INSERT INTO community_blocks (blocker_id, blocked_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
@@ -1723,6 +1776,11 @@ export function createCommunityService(options: {
 
     async hidePost(viewer: CommunityViewer, postId: string, hidden: boolean): Promise<void> {
       if (hidden) {
+        const readable = await pool.query<{ ok: boolean }>(
+          'SELECT community_can_read_post($1, $2, $3) AS ok',
+          [viewer.userId, postId, isAdmin(viewer)],
+        );
+        if (!readable.rows[0]?.ok) throw notFound('That post is not available.');
         await pool.query(
           `INSERT INTO community_hidden_posts (user_id, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
           [viewer.userId, postId],
@@ -1738,11 +1796,9 @@ export function createCommunityService(options: {
     // MARK: - Messaging
 
     async messages(viewer: CommunityViewer, conversationId: string, before?: string | null, limitInput?: number): Promise<Row[]> {
-      const participant = await pool.query<{ ok: boolean }>(
-        'SELECT community_conversation_participant($1, $2) AS ok',
-        [conversationId, viewer.userId],
-      );
-      if (!participant.rows[0]?.ok) throw notFound('That conversation is not available.');
+      if (!(await canAccessConversation(viewer, conversationId))) {
+        throw notFound('That conversation is not available.');
+      }
       const result = await pool.query<Row>(
         `SELECT id, conversation_id, sender_id, body, created_at
            FROM community_messages
@@ -1827,10 +1883,9 @@ export function createCommunityService(options: {
     },
 
     async markConversationRead(viewer: CommunityViewer, conversationId: string): Promise<void> {
-      const participant = await pool.query<{ ok: boolean }>(
-        'SELECT community_conversation_participant($1, $2) AS ok', [conversationId, viewer.userId],
-      );
-      if (!participant.rows[0]?.ok) throw notFound('That conversation is not available.');
+      if (!(await canAccessConversation(viewer, conversationId))) {
+        throw notFound('That conversation is not available.');
+      }
       await pool.query(
         `INSERT INTO community_conversation_reads (conversation_id, user_id, last_read_at)
          VALUES ($1, $2, now())
@@ -1840,10 +1895,9 @@ export function createCommunityService(options: {
     },
 
     async muteConversation(viewer: CommunityViewer, conversationId: string, muted: boolean): Promise<void> {
-      const participant = await pool.query<{ ok: boolean }>(
-        'SELECT community_conversation_participant($1, $2) AS ok', [conversationId, viewer.userId],
-      );
-      if (!participant.rows[0]?.ok) throw notFound('That conversation is not available.');
+      if (!(await canAccessConversation(viewer, conversationId))) {
+        throw notFound('That conversation is not available.');
+      }
       if (muted) {
         await pool.query(
           `INSERT INTO community_conversation_mutes (conversation_id, user_id) VALUES ($1, $2)

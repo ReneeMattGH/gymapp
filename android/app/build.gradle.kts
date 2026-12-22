@@ -1,3 +1,4 @@
+import java.net.URI
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -12,6 +13,22 @@ val configuredApiUrl: String = (findProperty("forma.apiUrl") as String?)
     ?: System.getenv("FORMA_API_URL")
     ?: ""
 val debugApiUrl = configuredApiUrl.ifBlank { "http://10.0.2.2:8787" }
+
+// Release builds must never ship pointed at a development origin.
+if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } && configuredApiUrl.isNotBlank()) {
+    val uri = runCatching { URI(configuredApiUrl.trim()) }.getOrNull()
+    val host = uri?.host?.lowercase().orEmpty()
+    val privateHost = host == "localhost" || host == "::1" || host.endsWith(".local") ||
+        host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") ||
+        host.startsWith("169.254.") || host.startsWith("172.16.") || host.startsWith("172.17.") ||
+        host.startsWith("172.18.") || host.startsWith("172.19.") || host.startsWith("172.2") ||
+        host.startsWith("172.30.") || host.startsWith("172.31.")
+    if (uri == null || uri.scheme?.lowercase() != "https" || privateHost || uri.port == 8787) {
+        throw GradleException(
+            "FORMA_API_URL must be a public https:// origin for release builds. Got: $configuredApiUrl",
+        )
+    }
+}
 
 android {
     namespace = "com.gymapp.android"
@@ -97,6 +114,9 @@ dependencies {
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
     implementation("com.squareup.retrofit2:converter-kotlinx-serialization:3.0.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("io.socket:socket.io-client:2.1.1") {
+        exclude(group = "org.json", module = "json")
+    }
     debugImplementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")

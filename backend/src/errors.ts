@@ -44,6 +44,24 @@ export function createErrorHandler(logger: Logger) {
     if (res.headersSent) {
       return;
     }
+    // Body-parser errors (bad JSON, oversized body, bad charset) carry a
+    // `type` and a 4xx status. They are client errors, never a server fault.
+    if (typeof error === 'object' && error !== null && 'type' in error) {
+      const type = (error as { type?: unknown }).type;
+      const status = (error as { status?: unknown }).status;
+      if (type === 'entity.parse.failed') {
+        res.status(400).json({ error: { code: 'invalid_json', message: 'The request body is not valid JSON.' } });
+        return;
+      }
+      if (type === 'entity.too.large') {
+        res.status(413).json({ error: { code: 'payload_too_large', message: 'The request body is too large.' } });
+        return;
+      }
+      if (typeof status === 'number' && status >= 400 && status < 500) {
+        res.status(status).json({ error: { code: 'bad_request', message: 'The request could not be read.' } });
+        return;
+      }
+    }
     if (error instanceof ZodError) {
       res.status(400).json({
         error: {

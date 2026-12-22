@@ -506,6 +506,86 @@ describe('auth API', () => {
     assert.equal(status, 429);
   });
 
+  it('rejects malformed JSON with a clear client error', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/login')
+      .set('content-type', 'application/json')
+      .send('{"email":');
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error.code, 'invalid_json');
+  });
+
+  it('rejects an oversized JSON body with 413 instead of 500', async () => {
+    const response = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'big@example.com', password: 'correct horse battery', displayName: 'a'.repeat(70_000) });
+    assert.equal(response.status, 413);
+    assert.equal(response.body.error.code, 'payload_too_large');
+  });
+
+  it('refuses a placeholder sender in production when a mail provider is set', () => {
+    assert.throws(
+      () =>
+        loadConfig({
+          NODE_ENV: 'production',
+          DATABASE_URL: baseConfig.databaseUrl,
+          RESEND_API_KEY: 're_test',
+        }),
+      /MAIL_FROM must be a verified sender/,
+    );
+    const valid = loadConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: baseConfig.databaseUrl,
+      RESEND_API_KEY: 're_test',
+      MAIL_FROM: 'Forma <no-reply@forma.example>',
+      PUBLIC_BASE_URL: 'https://api.forma.example',
+    });
+    assert.equal(valid.mailFrom, 'Forma <no-reply@forma.example>');
+  });
+
+  it('throttles password reset emails and keeps only the newest link valid', async () => {
+    const registered = await registerVerified();
+
+    const first = await request(app)
+      .post('/api/v1/auth/password-reset')
+      .send({ email: credentials.email });
+    assert.equal(first.status, 202);
+    const firstToken = recordingMailer.lastToken();
+    const sentBefore = recordingMailer.sent.length;
+    assert.match(recordingMailer.sent.at(-1)?.html ?? '', /Reset your password/);
+
+    // Asking again inside the cooldown is accepted but sends nothing.
+    const tooSoon = await request(app)
+      .post('/api/v1/auth/password-reset')
+      .send({ email: credentials.email });
+    assert.equal(tooSoon.status, 202);
+    assert.equal(recordingMailer.sent.length, sentBefore);
+
+    await pool.query("UPDATE password_resets SET created_at = now() - interval '2 minutes'");
+    const second = await request(app)
+      .post('/api/v1/auth/password-reset')
+      .send({ email: credentials.email });
+    assert.equal(second.status, 202);
+    const secondToken = recordingMailer.lastToken();
+    assert.notEqual(secondToken, firstToken);
+
+    const oldLink = await request(app)
+      .post('/api/v1/auth/password-reset/confirm')
+      .send({ token: firstToken, password: 'a brand new passphrase' });
+    assert.equal(oldLink.status, 401, 'an older reset link must stop working');
+
+    await request(app)
+      .post('/api/v1/auth/password-reset/confirm')
+      .send({ token: secondToken, password: 'a brand new passphrase' })
+      .expect(204);
+
+    const reused = await request(app)
+      .post('/api/v1/auth/password-reset/confirm')
+      .send({ token: secondToken, password: 'another brand new passphrase' });
+    assert.equal(reused.status, 401, 'a used reset link must not work twice');
+    void registered;
+  });
+
   it('requires the password to delete an account and then erases it', async () => {
     const registered = await registerVerified();
 
