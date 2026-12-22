@@ -238,7 +238,8 @@ class CommunityController {
         try {
             val list = client.call { client.communityApi.messages(conversation.conversationId) }
             runCatching { client.call { client.communityApi.markConversationRead(conversation.conversationId) } }
-            _state.update { it.copy(messages = list, messagesLoading = false) }
+            // The API returns newest first; the thread shows oldest at the top.
+            _state.update { it.copy(messages = list.asReversed(), messagesLoading = false) }
         } catch (e: Throwable) {
             _state.update { it.copy(messagesLoading = false) }
             throw e
@@ -263,7 +264,7 @@ class CommunityController {
                 )
             }
             val list = client.call { client.communityApi.messages(conversation.conversationId) }
-            _state.update { it.copy(messages = list) }
+            _state.update { it.copy(messages = list.asReversed()) }
             reloadConversations(client)
         }
     }
@@ -524,7 +525,7 @@ class CommunityController {
                 conversations = conversationList ?: s.conversations,
                 notifications = notificationList ?: s.notifications,
                 discover = withConnectionStatuses(s.discover, connectionList),
-                messages = if (sameThread && activeMessages != null) activeMessages else s.messages,
+                messages = if (sameThread && activeMessages != null) activeMessages.asReversed() else s.messages,
             )
         }
     }

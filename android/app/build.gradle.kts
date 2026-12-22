@@ -14,6 +14,40 @@ val configuredApiUrl: String = (findProperty("forma.apiUrl") as String?)
     ?: ""
 val debugApiUrl = configuredApiUrl.ifBlank { "http://10.0.2.2:8787" }
 
+// Release signing credentials come from the environment or the machine-local
+// Gradle properties file, never from the repository. Without them the release
+// build stays unsigned (still useful for compile/R8 checks).
+val releaseKeystorePath: String = (findProperty("forma.release.keystore") as String?)
+    ?: System.getenv("FORMA_RELEASE_KEYSTORE")
+    ?: ""
+val releaseKeystorePassword: String = (findProperty("forma.release.keystorePassword") as String?)
+    ?: System.getenv("FORMA_RELEASE_KEYSTORE_PASSWORD")
+    ?: ""
+val releaseKeyAlias: String = (findProperty("forma.release.keyAlias") as String?)
+    ?: System.getenv("FORMA_RELEASE_KEY_ALIAS")
+    ?: ""
+val releaseKeyPassword: String = (findProperty("forma.release.keyPassword") as String?)
+    ?: System.getenv("FORMA_RELEASE_KEY_PASSWORD")
+    ?: ""
+val releaseSigningRequested = listOf(
+    releaseKeystorePath,
+    releaseKeystorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).any { it.isNotBlank() }
+val releaseSigningReady = releaseKeystorePath.isNotBlank() &&
+    releaseKeystorePassword.isNotBlank() &&
+    releaseKeyAlias.isNotBlank() &&
+    releaseKeyPassword.isNotBlank() &&
+    file(releaseKeystorePath).exists()
+if (releaseSigningRequested && !releaseSigningReady) {
+    throw GradleException(
+        "Android release signing is only partly configured. Set FORMA_RELEASE_KEYSTORE, " +
+            "FORMA_RELEASE_KEYSTORE_PASSWORD, FORMA_RELEASE_KEY_ALIAS and FORMA_RELEASE_KEY_PASSWORD " +
+            "(or the matching forma.release.* Gradle properties), and make sure the keystore file exists.",
+    )
+}
+
 // Release builds must never ship pointed at a development origin.
 if (gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) } && configuredApiUrl.isNotBlank()) {
     val uri = runCatching { URI(configuredApiUrl.trim()) }.getOrNull()
@@ -46,6 +80,17 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        if (releaseSigningReady) {
+            create("release") {
+                storeFile = file(releaseKeystorePath)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField("String", "FORMA_API_URL", "\"$debugApiUrl\"")
@@ -57,6 +102,9 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             buildConfigField("String", "FORMA_API_URL", "\"$configuredApiUrl\"")
             buildConfigField("String", "BUILD_CHANNEL", "\"production\"")
+            if (releaseSigningReady) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

@@ -141,6 +141,9 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
         }
         community.onSessionExpired = {
             viewModelScope.launch {
+                // Drop the stored tokens too, so the next launch cannot restore
+                // a session the server has already rejected.
+                apiClient?.tokenStore?.clear()
                 _state.update {
                     it.copy(account = null, accountError = "Your session expired. Sign in again.")
                 }
