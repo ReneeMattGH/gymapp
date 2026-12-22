@@ -804,6 +804,143 @@ final class FormaFlowTests: XCTestCase {
         sleep(1)
     }
 
+    /// Live two-device check. Signs in on iOS while an Android emulator
+    /// (signed in as another real account) drives the other side. Skips unless
+    /// TEST_RUNNER_FORMA_TEST_ACCOUNT_EMAIL / _PASSWORD are provided through
+    /// the scheme environment.
+    func testRealtimeCrossPlatformExchange() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let email = env["FORMA_TEST_ACCOUNT_EMAIL"], !email.isEmpty,
+              let password = env["FORMA_TEST_ACCOUNT_PASSWORD"], !password.isEmpty else {
+            throw XCTSkip("Set FORMA_TEST_ACCOUNT_EMAIL and FORMA_TEST_ACCOUNT_PASSWORD to run the live realtime test.")
+        }
+        let otherMember = env["FORMA_TEST_OTHER_MEMBER"] ?? "Final Android B"
+        let androidMessage = env["FORMA_TEST_ANDROID_MESSAGE"] ?? "Android realtime one"
+        let iosReply = env["FORMA_TEST_IOS_REPLY"] ?? "iOS realtime reply one"
+        let reconnectMessage = env["FORMA_TEST_RECONNECT_MESSAGE"] ?? "Android after reconnect"
+        let updatedName = env["FORMA_TEST_UPDATED_NAME"] ?? "Final iOS A Renamed"
+
+        completeOnboardingIfNeeded()
+        app.tabBars.buttons["Profile"].tap()
+        openAccountSignedOut()
+        guard backendIsReachable() else {
+            throw XCTSkip("No backend answered; the live realtime check was not run.")
+        }
+
+        let emailField = app.textFields["you@example.com"]
+        XCTAssertTrue(emailField.waitForExistence(timeout: 8), "Sign-in form did not appear")
+        emailField.tap()
+        if let current = emailField.value as? String, current != "you@example.com", !current.isEmpty {
+            emailField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 4))
+        }
+        emailField.typeText(email)
+        let passwordField = app.secureTextFields["Your password"]
+        XCTAssertTrue(passwordField.waitForExistence(timeout: 5), "Password field is missing")
+        passwordField.tap()
+        passwordField.typeText(password)
+        let submit = app.buttons.matching(NSPredicate(format: "label == %@", "Sign in")).allElementsBoundByIndex.last
+        XCTAssertNotNil(submit, "Sign in submit button is missing")
+        submit?.tap()
+        XCTAssertTrue(app.staticTexts["VERIFIED"].waitForExistence(timeout: 25), "Sign in on iOS failed")
+        snap("70-live-ios-signed-in")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+
+        app.tabBars.buttons["Community"].tap()
+        XCTAssertTrue(app.staticTexts["Train together."].waitForExistence(timeout: 20), "Community did not load")
+        XCTAssertFalse(app.buttons["Accept"].firstMatch.exists, "There should be no incoming request before Android sends one")
+        snap("71-live-community-home")
+
+        // The Android emulator sends a connection request while this screen is
+        // open; it must appear without any manual refresh.
+        let accept = app.buttons["Accept"].firstMatch
+        XCTAssertTrue(
+            accept.waitForExistence(timeout: 150),
+            "The connection request sent from Android never arrived over realtime on iOS"
+        )
+        XCTAssertTrue(app.staticTexts[otherMember].waitForExistence(timeout: 5), "The requester name is missing")
+        snap("72-live-incoming-request")
+        accept.tap()
+        let connections = app.buttons["Connections"].firstMatch
+        XCTAssertTrue(connections.waitForExistence(timeout: 10))
+        connections.tap()
+        XCTAssertTrue(
+            app.staticTexts[otherMember].waitForExistence(timeout: 30),
+            "The accepted connection is missing on iOS"
+        )
+        snap("73-live-ios-connections")
+
+        let messages = app.buttons["Messages"].firstMatch
+        XCTAssertTrue(messages.waitForExistence(timeout: 8))
+        messages.tap()
+        XCTAssertTrue(app.staticTexts[otherMember].waitForExistence(timeout: 15), "The conversation row is missing")
+        app.staticTexts[otherMember].firstMatch.tap()
+        let textField = app.textFields["Message…"]
+        let textView = app.textViews["Message…"]
+        XCTAssertTrue(
+            textField.waitForExistence(timeout: 10) || textView.exists,
+            "The message composer did not open"
+        )
+        snap("74-live-thread-open")
+
+        // Message written on Android while the iOS thread is open.
+        XCTAssertTrue(
+            app.staticTexts[androidMessage].waitForExistence(timeout: 150),
+            "The message sent from Android did not arrive over realtime on iOS"
+        )
+        snap("75-live-android-message-received")
+
+        // Reply from iOS; Android verifies its own realtime receipt externally.
+        let composer = textField.waitForExistence(timeout: 2) ? textField : textView
+        composer.tap()
+        composer.typeText(iosReply)
+        let send = app.buttons["Send message"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "The send button is missing")
+        send.tap()
+        XCTAssertTrue(app.staticTexts[iosReply].waitForExistence(timeout: 15), "The iOS reply did not appear")
+        XCTAssertEqual(app.staticTexts.matching(identifier: iosReply).count, 1, "The iOS reply was shown twice")
+        snap("76-live-ios-reply-sent")
+
+        // The backend is stopped and restarted externally; Android then sends
+        // another message. Receiving it here proves iOS reconnected cleanly
+        // without duplicating earlier messages.
+        XCTAssertTrue(
+            app.staticTexts[reconnectMessage].waitForExistence(timeout: 150),
+            "The post-reconnect message sent from Android did not arrive on iOS"
+        )
+        XCTAssertEqual(app.staticTexts.matching(identifier: reconnectMessage).count, 1, "The reconnect message was shown twice")
+        XCTAssertEqual(app.staticTexts.matching(identifier: androidMessage).count, 1, "An earlier message was duplicated")
+        XCTAssertEqual(app.staticTexts.matching(identifier: iosReply).count, 1, "The iOS reply was duplicated")
+        snap("77-live-after-reconnect")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+
+        // Profile edit on iOS must reach the Android Connections list live.
+        let settings = app.buttons["Community settings"].firstMatch
+        XCTAssertTrue(settings.waitForExistence(timeout: 8), "Community settings entry is missing")
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Community settings"].waitForExistence(timeout: 8))
+        let edit = app.buttons["Edit profile"].firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 8), "Edit profile entry is missing")
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit profile"].waitForExistence(timeout: 8), "Profile editor did not open")
+        let nameField = app.textFields["How members see your name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        nameField.tap()
+        let existing = (nameField.value as? String) ?? ""
+        nameField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: existing.count + 4))
+        nameField.typeText(updatedName)
+        let save = app.buttons["Save profile"]
+        scrollUntilHittable(save)
+        save.tap()
+        XCTAssertTrue(app.staticTexts[updatedName].waitForExistence(timeout: 15), "The profile edit did not save on iOS")
+        snap("78-live-ios-profile-updated")
+        app.navigationBars.buttons.firstMatch.tap()
+        sleep(1)
+        // Keep the socket alive while Android verifies the profile broadcast.
+        Thread.sleep(forTimeInterval: 40)
+    }
+
     private func backendIsReachable() -> Bool {
         let origin = ProcessInfo.processInfo.environment["FORMA_TEST_API_URL"] ?? "http://localhost:8787"
         guard let url = URL(string: origin.hasSuffix("/") ? origin + "health" : origin + "/health") else { return false }

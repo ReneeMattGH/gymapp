@@ -165,38 +165,48 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 
 ## Verification status
 
-Last verified in this checkout (2026-11-23, iOS 26 simulator):
+Last verified in this checkout (2026-12-22, iOS 26 simulator + Android emulator,
+local PostgreSQL and local SMTP sink):
 
-- **Build**: Debug app + widget + test targets build successfully.
-- **Backend**: `tsc --noEmit` clean. 23/23 integration tests pass against a real
-  PostgreSQL `forma_test`, including registration/login, refresh rotation and
-  revocation, verification/reset via a recording mailer, Community privacy, age
-  bands, blocks, the connection/message lifecycle with dedupe, feed limits,
-  moderation/audit, gym review, and a real raw-WebSocket Socket.IO delivery.
-- **Native unit tests**: 159 executed, 0 failed, including the local SQLite
-  layer, Community JSON decoding, form-analysis logic, and the widget data
-  layer (including an App Group round-trip).
-- **Native UI test**: one end-to-end flow passed on a clean install (179 s). It
-  covers onboarding, all five tabs, a workout with rest timer, backgrounding,
-  reminders, the exercise library, the camera-unavailable setup, relaunch
-  persistence, and — against the running backend — creating a real account,
-  loading the live Community bootstrap, opening the community profile editor,
-  and deleting the account. Screenshots were exported and inspected.
-- **Live data**: the signed-in Community screen rendered the server bootstrap
-  (profile prompt, "No gym or area yet", zeroed member counts) rather than a
-  mock, and returned to the signed-out notice after deletion.
+- **Backend**: `tsc --noEmit` and `npm run build` clean, `npm audit --omit=dev`
+  reports 0 vulnerabilities, and 67/67 tests pass against a real PostgreSQL
+  `forma_test` (auth, community, mailer). Coverage includes OTP and password
+  reset, refresh rotation/reuse, session revocation, shared PostgreSQL rate
+  limits, `/ready`, webhook signature verification, Community privacy, blocks,
+  moderation, and raw-WebSocket Socket.IO auth and revocation.
+- **iOS**: Debug and Release builds succeed (Release compiled unsigned with a
+  placeholder HTTPS URL; the build phase and runtime reject non-HTTPS, loopback
+  and private hosts). 202 unit tests executed, 1 skipped, 0 failed. The live
+  `testRealtimeCrossPlatformExchange` UI test passed (201 s) against the local
+  backend and a signed-in Android emulator: request/accept realtime, messages
+  both directions, reconnect after a backend restart with no duplicates, and a
+  realtime profile rename. Screenshots were exported and inspected.
+- **Android**: Debug and minified Release builds succeed (Release unsigned;
+  signing is supplied through environment/Gradle properties, and a non-public
+  HTTP Release URL is rejected at configuration time). 107 unit tests pass; no
+  instrumentation test sources exist. Screenshots of onboarding, account/OTP,
+  Community home/discover/connections/messages/thread, gym/area and the
+  session-expired gate were inspected on the emulator; the thread header and
+  message-order defects found there were fixed.
+- **Email (local only)**: registration OTP, resend and password-reset emails
+  were delivered end to end through SMTP to the local sink; password reset
+  revoked the old session and rejected reuse of the reset token. This is
+  **not** proof of external inbox delivery.
 
 Not verified in this checkout:
 
-- SMTP delivery against a real mail provider (tests use a recording mailer).
-- Camera/pose accuracy and rep-count reliability on a physical iPhone.
-- Widget gallery placement and pixel rendering (`simctl` cannot add widgets);
-  App Group sharing and snapshot contents are tested.
-- Physical-device signing, App Group provisioning, and push-style notifications
-  (APNs is not implemented; reminders are local).
-- Discovery/feed/messaging screens were not driven by the UI test; their
-  server behavior is covered by backend tests and their payload decoding by unit
-  tests.
+- Real external inbox delivery through Resend or an external SMTP relay (no
+  provider credentials or verified domain). Delivery protocol, retries,
+  webhook verification and failure handling are covered by tests only.
+- Render deployment, production PostgreSQL provisioning, backups/PITR and live
+  migrations (no Render account, payment method or deployed URL).
+- App Store / Play Store signing and store submission (no distribution
+  credentials or upload keystore).
+- Camera/pose accuracy on a physical device; widget gallery pixel placement;
+  APNs push (not implemented; reminders are local).
+- Android instrumentation tests and iOS full UI suite on this change set: the
+  new live cross-platform UI test and the unit suites were run; older UI tests
+  were not re-run in this phase.
 
 ## Limitations
 
