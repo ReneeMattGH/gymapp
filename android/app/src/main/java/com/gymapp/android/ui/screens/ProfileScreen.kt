@@ -103,6 +103,7 @@ fun ProfileScreen(
     onOpenAccount: () -> Unit,
     onOpenPreferences: () -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenHelp: () -> Unit,
 ) {
     val colors = FormaTheme.colors
     val context = LocalContext.current
@@ -187,6 +188,12 @@ fun ProfileScreen(
             appearanceCard(model, state)
 
             VStackSection(title = "App") {
+                SettingsRow(
+                    icon = "questionmark.circle",
+                    title = "How Forma works",
+                    detail = "Features, workouts, logging, and data",
+                    onClick = onOpenHelp,
+                )
                 SettingsRow(
                     icon = "gearshape",
                     title = "App settings",

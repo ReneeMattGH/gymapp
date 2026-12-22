@@ -321,6 +321,12 @@ struct ProfileView: View {
     private var appSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(title: "App")
+            NavigationLink {
+                HelpView()
+            } label: {
+                settingsRow(icon: "questionmark.circle", title: "How Forma works", detail: "Features, workouts, logging, and data")
+            }
+            .buttonStyle(PressableScaleStyle())
             if let url = URL(string: UIApplication.openSettingsURLString) {
                 Link(destination: url) {
                     settingsRow(icon: "gearshape", title: "iOS Settings", detail: "Notifications, Health, camera permissions")

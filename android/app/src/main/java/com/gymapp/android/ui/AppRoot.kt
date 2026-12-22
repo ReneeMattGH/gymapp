@@ -57,6 +57,7 @@ import com.gymapp.android.ui.screens.AccountScreen
 import com.gymapp.android.ui.screens.ActiveWorkoutScreen
 import com.gymapp.android.ui.screens.CommunityScreen
 import com.gymapp.android.ui.screens.ExerciseDetailScreen
+import com.gymapp.android.ui.screens.HelpScreen
 import com.gymapp.android.ui.screens.HomeScreen
 import com.gymapp.android.ui.screens.LibraryScreen
 import com.gymapp.android.ui.screens.OnboardingFlow
@@ -89,6 +90,7 @@ object Routes {
     const val PREFERENCES = "preferences"
     const val REMINDERS = "reminders"
     const val ACCOUNT = "account"
+    const val HELP = "help"
     const val SESSION = "session/{sessionId}"
 
     fun exercise(id: String) = "exercise/$id"
@@ -259,6 +261,7 @@ private fun MainShell(
                         onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
                         onOpenPreferences = { navController.navigate(Routes.PREFERENCES) },
                         onOpenReminders = { navController.navigate(Routes.REMINDERS) },
+                        onOpenHelp = { navController.navigate(Routes.HELP) },
                     )
                 }
                 composable(Routes.LIBRARY) {
@@ -323,6 +326,9 @@ private fun MainShell(
                         state = state,
                         onBack = { navController.popBackStack() },
                     )
+                }
+                composable(Routes.HELP) {
+                    HelpScreen(onBack = { navController.popBackStack() })
                 }
                 composable(Routes.SESSION) { entry ->
                     val id = entry.arguments?.getString("sessionId").orEmpty()
