@@ -86,6 +86,10 @@ struct OnboardingView: View {
             HStack {
                 if step > 0 {
                     IconButton(systemImage: "chevron.left", label: "Previous step") { back() }
+                } else if model.newProfileReturnID != nil {
+                    IconButton(systemImage: "chevron.left", label: "Back to profile") {
+                        Task { await model.cancelNewProfile() }
+                    }
                 } else {
                     Wordmark()
                 }

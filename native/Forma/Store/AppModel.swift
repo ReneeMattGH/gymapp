@@ -95,6 +95,8 @@ final class AppModel {
     private(set) var user: AppUser?
     /// Every profile stored in this device's database.
     private(set) var localProfiles: [Profile] = []
+    /// The profile to restore when the user backs out of adding a new profile.
+    private(set) var newProfileReturnID: String?
     var isBootstrapping = true
     var profileError: String?
     /// A widget deep link waiting for onboarding or navigation.
@@ -690,6 +692,7 @@ final class AppModel {
             return
         }
         clearUserData()
+        newProfileReturnID = nil
         user = AppUser(id: id, email: nil)
         await loadAll()
         Haptics.selection()
@@ -699,10 +702,31 @@ final class AppModel {
     func beginNewProfile() async {
         guard let repo = repository as? LocalRepository else { return }
         profileError = nil
+        let previous = user?.id
         try? await repo.setActiveProfileID(nil)
         clearUserData()
+        newProfileReturnID = previous
         user = AppUser(id: IDs.uuid(), email: nil)
         isLoadingData = false
+        Haptics.selection()
+    }
+
+    /// Leaves a new profile that was not saved and restores the last profile.
+    func cancelNewProfile() async {
+        guard let previous = newProfileReturnID,
+              let repo = repository as? LocalRepository,
+              localProfiles.contains(where: { $0.id == previous }) else { return }
+        profileError = nil
+        do {
+            try await repo.setActiveProfileID(previous)
+        } catch {
+            profileError = error.localizedDescription
+            return
+        }
+        clearUserData()
+        newProfileReturnID = nil
+        user = AppUser(id: previous, email: nil)
+        await loadAll()
         Haptics.selection()
     }
 
@@ -792,6 +816,7 @@ final class AppModel {
             try? await local.setActiveProfileID(user.id)
             localProfiles = (try? await local.listProfiles()) ?? [nextProfile]
         }
+        newProfileReturnID = nil
 
         let outcome = OnboardingOutcome(
             plan: generated,
