@@ -1,4 +1,4 @@
-# Forma
+# Elha
 
 Forma is a native iOS training app written in SwiftUI, backed by its own Node.js
 + PostgreSQL service. Onboarding becomes a personal training plan; workouts run

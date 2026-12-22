@@ -21,7 +21,7 @@ enum CameraPermissionStatus: String, Equatable, Sendable {
         case .authorized:
             return "Camera access is granted."
         case .denied:
-            return "Camera access is off. You can enable it in Settings > Forma > Camera. The rest of the app still works without it."
+            return "Camera access is off. You can enable it in Settings > Elha > Camera. The rest of the app still works without it."
         case .restricted:
             return "Camera access is restricted on this device, so form analysis cannot run. All other features still work."
         case .unavailable:

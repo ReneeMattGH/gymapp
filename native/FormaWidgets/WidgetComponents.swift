@@ -46,7 +46,7 @@ struct WidgetStateCopy {
             eyebrow = "RECOVERY"
             title = today.title ?? "Rest day"
             detail = today.nextTitle.map { "Next: \($0)" } ?? "Recovery is part of the programme."
-            cta = "Open Forma"
+            cta = "Open Elha"
             ctaIcon = "arrow.up.right"
             url = WidgetLinks.today
         case .notScheduled:
@@ -59,8 +59,8 @@ struct WidgetStateCopy {
         case .noPlan:
             eyebrow = "GET STARTED"
             title = "Build your plan"
-            detail = "Add your plan in Forma to see today's focus and weekly progress."
-            cta = "Open Forma"
+            detail = "Add your plan in Elha to see today's focus and weekly progress."
+            cta = "Open Elha"
             ctaIcon = "arrow.up.right"
             url = WidgetLinks.today
         }

@@ -254,14 +254,14 @@ struct Wordmark: View {
         HStack(spacing: Spacing.sm) {
             BrandMark(size: compact ? 22 : 28, color: palette.accentText)
             if !compact {
-                Text("FORMA")
+                Text("ELHA")
                     .font(FormaFont.displayFont(19, weight: .bold))
                     .tracking(3)
                     .foregroundStyle(palette.text)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Forma")
+        .accessibilityLabel("Elha")
     }
 }
 

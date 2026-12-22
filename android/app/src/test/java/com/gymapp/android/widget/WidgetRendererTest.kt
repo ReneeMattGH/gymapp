@@ -197,14 +197,14 @@ class WidgetRendererTest {
             context.getString(R.string.widget_empty_body_medium),
             text(medium, R.id.widget_empty_body),
         )
-        assertEquals("Open Forma", text(medium, R.id.widget_cta_label))
+        assertEquals("Open Elha", text(medium, R.id.widget_cta_label))
         assertNotNull(medium.findViewById<ImageView>(R.id.widget_brand_mark).drawable)
         assertNotNull(medium.findViewById<ImageView>(R.id.widget_empty_mark).drawable)
 
         val large = inflate(renderer.render(1, empty, options(250, 220), WidgetFocus.AUTOMATIC, now))
         assertEquals("Your plan starts here", text(large, R.id.widget_empty_title))
         assertTrue(text(large, R.id.widget_freshness).startsWith("Updated"))
-        assertEquals("Open Forma", text(large, R.id.widget_cta_label))
+        assertEquals("Open Elha", text(large, R.id.widget_cta_label))
     }
 
     @Test

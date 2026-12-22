@@ -1,4 +1,4 @@
-# Forma — native iOS setup
+# Elha — native iOS setup
 
 Forma is a fully native SwiftUI app with two independent data domains:
 

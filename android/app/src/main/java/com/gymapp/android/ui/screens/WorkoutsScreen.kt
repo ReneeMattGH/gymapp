@@ -265,7 +265,7 @@ private fun PlanCard(
             )
         } else {
             Text(
-                "Answer a few questions and Forma will build a schedule you can actually keep.",
+                "Answer a few questions and Elha will build a schedule you can actually keep.",
                 style = bodyFont(13f),
                 color = colors.textSecondary,
             )
@@ -748,7 +748,7 @@ fun PlanDayScreen(
                 BulletCard(title = "Cool-down", icon = "wind", items = currentDay.cooldown)
             }
             NoticeBanner(
-                message = "Stop any movement that causes sharp pain, dizziness, or unusual shortness of breath. Forma does not diagnose injuries.",
+                message = "Stop any movement that causes sharp pain, dizziness, or unusual shortness of breath. Elha does not diagnose injuries.",
                 icon = "heart.text.square",
             )
         }

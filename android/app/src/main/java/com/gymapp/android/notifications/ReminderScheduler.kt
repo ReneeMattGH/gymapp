@@ -116,7 +116,7 @@ class ReminderScheduler(private val context: Context) {
                 hour = 18,
                 minute = 0,
                 channel = CHANNEL_WEEKLY,
-                title = "Your week in Forma",
+                title = "Your week in Elha",
                 body = "Take a minute to review your sessions and plan the week ahead.",
             )
         }
@@ -253,4 +253,4 @@ class ReminderScheduler(private val context: Context) {
 }
 
 class ReminderPermissionException :
-    Exception("Notification permission is not granted, so nothing was scheduled. Enable notifications for Forma in Android settings.")
+    Exception("Notification permission is not granted, so nothing was scheduled. Enable notifications for Elha in Android settings.")

@@ -208,7 +208,7 @@ class OsmOverpassProvider implements GymProvider {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
-        'user-agent': 'FormaGymDirectory/1.0 (gym discovery; contact the Forma operator)',
+        'user-agent': 'ElhaGymDirectory/1.0 (gym discovery; contact the Elha operator)',
       },
       body: new URLSearchParams({ data: overpass }).toString(),
       signal: AbortSignal.timeout(this.timeoutMs),
@@ -287,7 +287,7 @@ export function providerStatus(config: Config, provider: GymProvider | null): Pr
   return {
     configured: false,
     name: null,
-    reason: 'No gym directory provider is configured. Forma still searches its own directory and requested gyms.',
+    reason: 'No gym directory provider is configured. Elha still searches its own directory and requested gyms.',
     attribution: null,
   };
 }

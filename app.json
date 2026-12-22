@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Forma",
+    "name": "Elha",
     "slug": "forma",
     "scheme": "forma",
     "version": "1.0.0",
@@ -12,7 +12,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.forma.coach",
       "infoPlist": {
-        "UIBackgroundModes": ["remote-notification"]
+        "UIBackgroundModes": [
+          "remote-notification"
+        ]
       }
     },
     "android": {
@@ -28,8 +30,8 @@
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png",
-      "name": "Forma — AI Personal Gym Coach",
-      "shortName": "Forma",
+      "name": "Elha \u2014 AI Personal Gym Coach",
+      "shortName": "Elha",
       "themeColor": "#070806",
       "backgroundColor": "#070806"
     },

@@ -332,7 +332,7 @@ struct OnboardingView: View {
                     placeholder: "e.g. left knee feels sensitive on deep squats",
                     text: $limitations
                 )
-                Text("Forma does not diagnose or treat injuries. For persistent pain, see a qualified professional.")
+                Text("Elha does not diagnose or treat injuries. For persistent pain, see a qualified professional.")
                     .font(FormaFont.bodyFont(11))
                     .foregroundStyle(palette.textTertiary)
             }
@@ -459,7 +459,7 @@ struct OnboardingView: View {
                 }
             }
             NoticeBanner(
-                message: "Forma provides general fitness guidance, not medical advice. Stop any activity that causes pain, dizziness, or unusual shortness of breath, and seek appropriate professional help.",
+                message: "Elha provides general fitness guidance, not medical advice. Stop any activity that causes pain, dizziness, or unusual shortness of breath, and seek appropriate professional help.",
                 systemImage: "heart.text.square",
                 accent: true
             )
@@ -776,7 +776,7 @@ private struct OnboardingCommunityStep: View {
 
             OnboardingNote(
                 icon: "location.slash",
-                text: "Community is optional. Skip this and choose a gym or area later. Forma does not request location permission for Community."
+                text: "Community is optional. Skip this and choose a gym or area later. Elha does not request location permission for Community."
             )
         }
         .task { await load() }
@@ -962,7 +962,7 @@ struct PlanReadyView: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
-                PrimaryButton(title: "Enter Forma", systemImage: "arrow.right") {
+                PrimaryButton(title: "Enter Elha", systemImage: "arrow.right") {
                     model.dismissPlanReady()
                 }
                 .padding(.top, Spacing.sm)

@@ -205,7 +205,7 @@ struct CommunityGymSelectionView: View {
     private var nearMeSection: some View {
         FormaCard {
             SectionHeader(title: "Find gyms near me")
-            Text("Forma asks for location only when you tap the button below, uses a single one-time fix and stops. The coordinate is sent to the gym directory to measure distance and is never stored on your profile or shown to members.")
+            Text("Elha asks for location only when you tap the button below, uses a single one-time fix and stops. The coordinate is sent to the gym directory to measure distance and is never stored on your profile or shown to members.")
                 .font(FormaFont.bodyFont(11))
                 .foregroundStyle(palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -686,7 +686,7 @@ private struct GymDetailSheet: View {
         case "google": "Google Places"
         case "osm": "OpenStreetMap"
         case "user": "Member submission"
-        default: "Forma"
+        default: "Elha"
         }
     }
 }

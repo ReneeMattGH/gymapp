@@ -55,7 +55,7 @@ struct OtpVerificationView: View {
             }
 
             NoticeBanner(
-                message: "The code is checked by the Forma backend. The app never treats a registration as complete until that check succeeds.",
+                message: "The code is checked by the Elha backend. The app never treats a registration as complete until that check succeeds.",
                 systemImage: "lock.shield"
             )
         }

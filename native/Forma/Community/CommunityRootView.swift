@@ -314,13 +314,13 @@ struct CommunityUnavailableView: View {
                     Image(systemName: "person.2.slash")
                         .font(.system(size: 28))
                         .foregroundStyle(palette.accentText)
-                    Text(backendAvailable ? "Sign in to join the community" : "Community needs the Forma backend")
+                    Text(backendAvailable ? "Sign in to join the community" : "Community needs the Elha backend")
                         .font(FormaFont.displayFont(18, weight: .semibold))
                         .foregroundStyle(palette.text)
                     Text(
                         backendAvailable
-                            ? "Community is served by the Forma backend and only shows real accounts. Sign in or create an account to find members, chat and post. Nothing here is simulated while you are signed out."
-                            : "Your training data is stored on this device. Members, posts, messages and notifications are served by the Forma backend. This build has no backend address, so nothing here is simulated while it is unavailable."
+                            ? "Community is served by the Elha backend and only shows real accounts. Sign in or create an account to find members, chat and post. Nothing here is simulated while you are signed out."
+                            : "Your training data is stored on this device. Members, posts, messages and notifications are served by the Elha backend. This build has no backend address, so nothing here is simulated while it is unavailable."
                     )
                     .font(FormaFont.bodyFont(13))
                     .foregroundStyle(palette.textSecondary)

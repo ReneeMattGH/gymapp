@@ -37,7 +37,7 @@ struct AccountView: View {
                 if model.pendingVerification == nil {
                     PageHeading(
                         eyebrow: "Account",
-                        title: "Forma account.",
+                        title: "Elha account.",
                         subtitle: "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way."
                     )
                 }
@@ -106,7 +106,7 @@ struct AccountView: View {
             Image(systemName: "network.slash")
                 .font(.system(size: 28))
                 .foregroundStyle(palette.accentText)
-            Text("Accounts need the Forma backend")
+            Text("Accounts need the Elha backend")
                 .font(FormaFont.displayFont(18, weight: .semibold))
                 .foregroundStyle(palette.text)
             Text("This build has no backend URL, so there is nothing to sign in to. The app is fully usable without an account: plans, workouts, check-ins and reminders are stored in the on-device database.")
@@ -224,7 +224,7 @@ struct AccountView: View {
     private func resetCard(token: String) -> some View {
         FormaCard {
             Overline(text: "New password")
-            Text("This link came from Forma. Choose a new password for your account.")
+            Text("This link came from Elha. Choose a new password for your account.")
                 .font(FormaFont.bodyFont(12.5))
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

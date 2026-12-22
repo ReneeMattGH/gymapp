@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 
 enum AppTab: Hashable {
     case home, workouts, community, progress, profile
@@ -104,6 +105,14 @@ struct HomeView: View {
         max(1, model.plan?.daysPerWeek ?? model.preferences?.workoutDays.count ?? 3)
     }
 
+    private var weekTrainingMinutes: Int {
+        let start = TrainingStats.startOfWeek()
+        let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? Date()
+        return TrainingStats.completedSessions(model.sessions)
+            .filter { $0.startedAt >= start && $0.startedAt < end }
+            .reduce(0) { $0 + $1.durationSeconds } / 60
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -117,10 +126,12 @@ struct HomeView: View {
                     // in that order, so the first screen stays calm.
                     todaySection
                     weekSection
+                    weeklyActivitySection
+                    metricsSection
                     recentSection
                     quickActions
                     performanceSection
-                    Text("Forma provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
+                    Text("Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
                         .font(FormaFont.bodyFont(10.5))
                         .foregroundStyle(palette.textTertiary)
                         .padding(.top, Spacing.sm)
@@ -252,7 +263,7 @@ struct HomeView: View {
                     performanceMessage(
                         icon: "heart.text.square",
                         title: "Bring your real activity into view",
-                        detail: "Today's steps, active energy and workouts can appear here. Forma reads them from Apple Health only with your permission and never uploads them."
+                        detail: "Today's steps, active energy and workouts can appear here. Elha reads them from Apple Health only with your permission and never uploads them."
                     )
                     if let healthError = model.healthError {
                         ErrorBanner(message: healthError)
@@ -519,28 +530,49 @@ struct HomeView: View {
 
     private var weekSection: some View {
         FormaCard {
-            HStack(spacing: Spacing.lg) {
-                ProgressRing(
-                    progress: Double(weekCount) / Double(weeklyTarget),
-                    size: 92,
-                    lineWidth: 9,
-                    label: "\(weekCount)/\(weeklyTarget)",
-                    caption: "this week"
-                )
-                VStack(alignment: .leading, spacing: Spacing.md) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Weekly rhythm")
-                            .font(FormaFont.displayFont(18, weight: .semibold))
-                            .foregroundStyle(palette.text)
-                        Text(weekCount >= weeklyTarget ? "Target hit — anything else is a bonus." : "\(weeklyTarget - weekCount) session\(weeklyTarget - weekCount == 1 ? "" : "s") to go.")
-                            .font(FormaFont.bodyFont(11.5))
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                HStack(spacing: Spacing.lg) {
+                    ProgressRing(
+                        progress: Double(weekCount) / Double(weeklyTarget),
+                        size: 92,
+                        lineWidth: 9,
+                        label: "\(weekCount)/\(weeklyTarget)",
+                        caption: "this week"
+                    )
+                    VStack(alignment: .leading, spacing: Spacing.md) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Weekly goal")
+                                .font(FormaFont.displayFont(18, weight: .semibold))
+                                .foregroundStyle(palette.text)
+                            Text(weekCount >= weeklyTarget ? "Target hit — anything else is a bonus." : "\(weeklyTarget - weekCount) session\(weeklyTarget - weekCount == 1 ? "" : "s") to go.")
+                                .font(FormaFont.bodyFont(11.5))
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                        HStack(spacing: Spacing.lg) {
+                            miniStat(value: "\(TrainingStats.currentStreak(model.sessions))", label: "day streak")
+                            miniStat(value: "\(model.completedSessions.count)", label: "total")
+                            miniStat(value: "\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", label: "reps")
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Progress")
+                            .font(FormaFont.bodyFont(11, weight: .semibold))
                             .foregroundStyle(palette.textSecondary)
+                        Spacer()
+                        Text("\(Int((Double(weekCount) / Double(weeklyTarget) * 100).rounded()))%")
+                            .font(FormaFont.bodyFont(11, weight: .bold))
+                            .foregroundStyle(palette.accentText)
                     }
-                    HStack(spacing: Spacing.lg) {
-                        miniStat(value: "\(TrainingStats.currentStreak(model.sessions))", label: "day streak")
-                        miniStat(value: "\(model.completedSessions.count)", label: "total")
-                        miniStat(value: "\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", label: "reps")
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(palette.surfaceRaised)
+                            Capsule().fill(palette.accent)
+                                .frame(width: geo.size.width * min(1, Double(weekCount) / Double(weeklyTarget)))
+                        }
                     }
+                    .frame(height: 8)
                 }
             }
         }
@@ -555,6 +587,103 @@ struct HomeView: View {
                 .font(FormaFont.bodyFont(10))
                 .foregroundStyle(palette.textTertiary)
         }
+    }
+
+    // MARK: - Weekly activity
+
+    private var weeklyActivitySection: some View {
+        FormaCard {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Weekly activity")
+                        .font(FormaFont.displayFont(17, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                    Spacer()
+                    Text("Last 7 days")
+                        .font(FormaFont.bodyFont(11.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                }
+                let days = TrainingStats.lastDaysCounts(model.sessions, days: 7)
+                if days.allSatisfy({ $0.value == 0 }) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "chart.bar")
+                            .font(.system(size: 20))
+                            .foregroundStyle(palette.textSecondary)
+                        Text("Finish a session to start the chart.")
+                            .font(FormaFont.bodyFont(11.5))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 120)
+                } else {
+                    Chart(days) { day in
+                        BarMark(
+                            x: .value("Day", day.label),
+                            y: .value("Sessions", day.value)
+                        )
+                        .foregroundStyle(
+                            Calendar.current.isDateInToday(day.start)
+                                ? palette.accent
+                                : palette.accentText.opacity(0.7)
+                        )
+                        .cornerRadius(6)
+                    }
+                    .chartYAxis {
+                        AxisMarks(position: .leading) { _ in
+                            AxisGridLine().foregroundStyle(palette.border)
+                            AxisValueLabel().foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                    .chartXAxis {
+                        AxisMarks { _ in
+                            AxisValueLabel().foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                    .frame(height: 150)
+                }
+            }
+        }
+    }
+
+    // MARK: - Metrics
+
+    private var metricsSection: some View {
+        HStack(spacing: Spacing.md) {
+            metricCard(title: "Workouts", value: "\(weekCount)", detail: "this week", icon: "figure.run")
+            metricCard(title: "Time trained", value: weekTrainingMinutes > 0 ? "\(weekTrainingMinutes)" : "—", detail: weekTrainingMinutes > 0 ? "minutes" : "no data", icon: "clock")
+        }
+    }
+
+    private func metricCard(title: String, value: String, detail: String, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            HStack {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(palette.accentText)
+                    .frame(width: 30, height: 30)
+                    .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                Spacer()
+            }
+            Text(value)
+                .font(FormaFont.displayFont(24, weight: .bold))
+                .foregroundStyle(palette.text)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .font(FormaFont.bodyFont(12, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                Text(detail)
+                    .font(FormaFont.bodyFont(10.5))
+                    .foregroundStyle(palette.textTertiary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.md)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+                .strokeBorder(palette.border, lineWidth: 1)
+        }
+        .shadow(color: palette.borderStrong.opacity(0.08), radius: 6, x: 0, y: 3)
     }
 
     // MARK: - Quick actions

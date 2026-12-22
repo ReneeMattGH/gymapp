@@ -176,9 +176,9 @@ fun RemindersScreen(
                 }
                 Text(
                     if (permissionGranted) {
-                        "Notifications are allowed. Saving replaces every existing Forma reminder with the schedule below."
+                        "Notifications are allowed. Saving replaces every existing Elha reminder with the schedule below."
                     } else {
-                        "Notifications are not allowed for Forma. Nothing is scheduled until you allow notifications in Android settings."
+                        "Notifications are not allowed for Elha. Nothing is scheduled until you allow notifications in Android settings."
                     },
                     style = bodyFont(12.5f),
                     color = colors.textSecondary,
@@ -203,7 +203,7 @@ fun RemindersScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     FormaIcon("checkmark.circle", size = 12.dp, tint = colors.textTertiary)
                     Text(
-                        "$pendingCount Forma reminder${if (pendingCount == 1) "" else "s"} currently scheduled",
+                        "$pendingCount Elha reminder${if (pendingCount == 1) "" else "s"} currently scheduled",
                         style = bodyFont(10.5f),
                         color = colors.textTertiary,
                     )
@@ -342,7 +342,7 @@ fun RemindersScreen(
             )
 
             NoticeBanner(
-                message = "Android may delay or silence reminders because of Do Not Disturb, battery optimisation, or notification settings. Forma reports what the system confirmed, not what it hopes was scheduled.",
+                message = "Android may delay or silence reminders because of Do Not Disturb, battery optimisation, or notification settings. Elha reports what the system confirmed, not what it hopes was scheduled.",
                 icon = "info.circle",
             )
         }

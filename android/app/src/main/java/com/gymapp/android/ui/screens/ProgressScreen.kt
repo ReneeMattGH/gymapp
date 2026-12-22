@@ -642,7 +642,7 @@ private fun CheckInSheet(
                 placeholder = "Energy, sleep, appetite, anything worth remembering",
             )
             NoticeBanner(
-                message = "Forma does not give diet plans or weight-loss targets. If bodyweight is complicated for you, skip this and focus on how you feel and perform.",
+                message = "Elha does not give diet plans or weight-loss targets. If bodyweight is complicated for you, skip this and focus on how you feel and perform.",
                 icon = "info.circle",
             )
             PrimaryButton(

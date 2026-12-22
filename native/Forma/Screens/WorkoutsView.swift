@@ -91,7 +91,7 @@ struct WorkoutsView: View {
                     }
                 }
             } else {
-                Text("Answer a few questions and Forma will build a schedule you can actually keep.")
+                Text("Answer a few questions and Elha will build a schedule you can actually keep.")
                     .font(FormaFont.bodyFont(13))
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -597,7 +597,7 @@ struct PlanDayDetailView: View {
                     bulletCard(title: "Cool-down", icon: "wind", items: day.cooldown)
                 }
                 NoticeBanner(
-                    message: "Stop any movement that causes sharp pain, dizziness, or unusual shortness of breath. Forma does not diagnose injuries.",
+                    message: "Stop any movement that causes sharp pain, dizziness, or unusual shortness of breath. Elha does not diagnose injuries.",
                     systemImage: "heart.text.square"
                 )
             }

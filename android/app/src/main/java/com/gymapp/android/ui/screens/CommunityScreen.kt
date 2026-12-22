@@ -183,14 +183,14 @@ fun CommunityScreen(
     when {
         !state.accountConfigured -> CommunityGate(
             icon = "network.slash",
-            title = "Community needs the Forma backend",
+            title = "Community needs the Elha backend",
             body = "This build has no backend address, so there is no server to load real members from. Plans, workouts and reminders still work on this device.",
         )
 
         account == null -> CommunityGate(
             icon = "person.2",
             title = "Sign in to join Community",
-            body = "Community shows only real registered accounts. Sign in or create a Forma account to find members at your gym or in your area.",
+            body = "Community shows only real registered accounts. Sign in or create a Elha account to find members at your gym or in your area.",
             actionTitle = "Open account",
             onAction = onOpenAccount,
         )
@@ -1376,7 +1376,7 @@ private fun GymPickerScreen(model: FormaViewModel, community: CommunityUiState, 
             when {
                 community.gymSearching -> LoadingCard(label = "Searching gyms")
                 community.gymSearched && community.gymResults.isEmpty() -> Text(
-                    "No gyms found in the Forma directory for that search. Add it below so other members can find it too.",
+                    "No gyms found in the Elha directory for that search. Add it below so other members can find it too.",
                     style = bodyFont(13f),
                     color = colors.textSecondary,
                 )

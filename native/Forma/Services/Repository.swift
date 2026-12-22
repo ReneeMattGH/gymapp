@@ -11,7 +11,7 @@ enum FormaError: LocalizedError {
         case .message(let text): text
         case .notConfigured: "The local database could not be opened."
         case .notAuthenticated: "Choose a local profile before continuing."
-        case .backendRequired: "This action needs the Forma backend, which is not connected yet."
+        case .backendRequired: "This action needs the Elha backend, which is not connected yet."
         }
     }
 }

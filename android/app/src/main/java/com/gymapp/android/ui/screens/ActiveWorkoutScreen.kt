@@ -1037,7 +1037,7 @@ fun WorkoutSummaryScreen(
                     valueColor = colors.accentText,
                 )
                 Text(
-                    "Only sets with a recorded weight are counted. Forma never estimates calories or heart rate.",
+                    "Only sets with a recorded weight are counted. Elha never estimates calories or heart rate.",
                     style = bodyFont(10.5f),
                     color = colors.textTertiary,
                 )

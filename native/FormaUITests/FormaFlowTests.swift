@@ -127,7 +127,7 @@ final class FormaFlowTests: XCTestCase {
         app.tabBars.buttons["Community"].tap()
         sleep(2)
         let communityUnavailable = app.staticTexts.matching(
-            NSPredicate(format: "label IN %@", ["Sign in to join the community", "Community needs the Forma backend"])
+            NSPredicate(format: "label IN %@", ["Sign in to join the community", "Community needs the Elha backend"])
         ).firstMatch
         XCTAssertTrue(
             communityUnavailable.waitForExistence(timeout: 10),
@@ -308,16 +308,16 @@ final class FormaFlowTests: XCTestCase {
         XCTAssertTrue(addProfile.waitForExistence(timeout: 10), "Community is missing the Add profile entry point")
         scrollUntilHittable(addProfile)
         addProfile.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open from Community")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "Account screen did not open from Community")
         var back = app.navigationBars.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5) && back.isHittable, "Account screen has no visible back button")
         snap("50-account-from-community")
 
         app.buttons["Create account"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].exists)
+        XCTAssertTrue(app.staticTexts["Elha account."].exists)
         XCTAssertTrue(back.exists && back.isHittable, "Back button disappeared after switching to Create account")
         app.buttons["Sign in"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].exists)
+        XCTAssertTrue(app.staticTexts["Elha account."].exists)
         XCTAssertTrue(back.exists && back.isHittable, "Back button disappeared after switching to Sign in")
         back.tap()
 
@@ -327,7 +327,7 @@ final class FormaFlowTests: XCTestCase {
         // The same edge-swipe gesture must also return from Account.
         scrollUntilHittable(addProfile)
         addProfile.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not reopen")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "Account screen did not reopen")
         let edgeStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
         let edgeEnd = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
         edgeStart.press(forDuration: 0.05, thenDragTo: edgeEnd)
@@ -343,7 +343,7 @@ final class FormaFlowTests: XCTestCase {
         scrollUntilHittable(accountRow)
         XCTAssertTrue(accountRow.waitForExistence(timeout: 8), "The account row is missing from Profile")
         accountRow.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open from Profile")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "Account screen did not open from Profile")
         back = app.navigationBars.buttons.firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5) && back.isHittable, "Account screen opened from Profile has no visible back button")
         back.tap()
@@ -408,7 +408,7 @@ final class FormaFlowTests: XCTestCase {
     private func verifyAccountScreen() throws {
         openAccountSignedOut()
 
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "Account screen did not open")
         snap("24c-account-signed-out")
         XCTAssertTrue(app.buttons["Create account"].firstMatch.exists, "Create account option is missing")
 
@@ -510,7 +510,7 @@ final class FormaFlowTests: XCTestCase {
         let deleteAccountRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", email)).firstMatch
         scrollUntilHittable(deleteAccountRow)
         deleteAccountRow.tap()
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "The account screen did not reopen")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "The account screen did not reopen")
 
         let deleteButton = app.buttons["Delete account"]
         scrollUntilHittable(deleteButton)
@@ -1060,7 +1060,7 @@ final class FormaFlowTests: XCTestCase {
         if allowNotifications.waitForExistence(timeout: 10) {
             allowNotifications.tap()
         }
-        let enter = app.buttons["Enter Forma"]
+        let enter = app.buttons["Enter Elha"]
         XCTAssertTrue(enter.waitForExistence(timeout: 30), "Plan was not generated")
         snap("09-plan-ready")
         enter.tap()
@@ -1076,13 +1076,13 @@ final class FormaFlowTests: XCTestCase {
         let signedIn = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Signed in")).firstMatch
         let row = connect.waitForExistence(timeout: 5) ? connect : signedIn
         scrollUntilHittable(row)
-        XCTAssertTrue(row.exists, "The Forma account row is missing from Profile")
+        XCTAssertTrue(row.exists, "The Elha account row is missing from Profile")
         row.tap()
 
         if app.staticTexts["Check your inbox."].waitForExistence(timeout: 3) {
             app.buttons["Use a different email"].tap()
         }
-        XCTAssertTrue(app.staticTexts["Forma account."].waitForExistence(timeout: 8), "Account screen did not open")
+        XCTAssertTrue(app.staticTexts["Elha account."].waitForExistence(timeout: 8), "Account screen did not open")
 
         let signOut = app.buttons["Sign out"]
         guard signOut.exists else { return }

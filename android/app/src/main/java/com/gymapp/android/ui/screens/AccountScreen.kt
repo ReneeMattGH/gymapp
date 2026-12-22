@@ -161,7 +161,7 @@ fun AccountScreen(
                 if (state.pendingVerification == null) {
                     PageHeading(
                         eyebrow = "Account",
-                        title = "Forma account.",
+                        title = "Elha account.",
                         subtitle = "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way.",
                     )
                 }
@@ -185,7 +185,7 @@ fun AccountScreen(
                         FormaCard {
                             Overline(text = "New password")
                             Text(
-                                "This link came from Forma. Choose a new password for your account.",
+                                "This link came from Elha. Choose a new password for your account.",
                                 style = bodyFont(12.5f),
                                 color = colors.textSecondary,
                             )
@@ -443,7 +443,7 @@ private fun UnavailableCard(hint: String?) {
     val colors = FormaTheme.colors
     FormaCard(style = com.gymapp.android.ui.components.CardStyle.RAISED) {
         FormaIcon("network.slash", size = 28.dp, tint = colors.accentText)
-        Text("Accounts need the Forma backend", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
+        Text("Accounts need the Elha backend", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
         Text(
             hint ?: "This build has no backend URL, so there is nothing to sign in to. The app is fully usable without an account: plans, workouts, check-ins and reminders are stored in the on-device database.",
             style = bodyFont(13f),
@@ -649,7 +649,7 @@ private fun OtpCard(
             TextButton(title = "Use a different email") { onChangeEmail() }
         }
         NoticeBanner(
-            message = "The code is checked by the Forma backend. The app never treats a registration as complete until that check succeeds.",
+            message = "The code is checked by the Elha backend. The app never treats a registration as complete until that check succeeds.",
             icon = "lock.shield",
         )
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -366,7 +367,7 @@ private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
                 .fillMaxWidth()
                 .background(colors.background)
                 .navigationBarsPadding()
-                .padding(vertical = 6.dp),
+                .padding(horizontal = Spacing.md, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -375,8 +376,10 @@ private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
                 Column(
                     Modifier
                         .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (active) colors.accentSoft else Color.Transparent)
                         .formaClickable { if (!active) onSelect(route) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
@@ -414,7 +417,7 @@ private fun LaunchScreen() {
                 BrandMark(size = 58.dp, color = colors.accentText)
             }
             Text(
-                "FORMA",
+                "ELHA",
                 style = displayFont(17f, FontWeight.Bold).copy(letterSpacing = 5.sp),
                 color = colors.text,
             )

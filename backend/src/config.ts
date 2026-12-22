@@ -14,7 +14,7 @@ const configSchema = z.object({
   SMTP_URL: z.string().url().optional(),
   RESEND_API_KEY: z.string().trim().optional(),
   RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
-  MAIL_FROM: z.string().min(1).default('Forma <no-reply@example.com>'),
+  MAIL_FROM: z.string().min(1).default('Elha <no-reply@example.com>'),
   APP_LINK_BASE: z.string().min(1).default('forma://auth'),
   OTP_TTL_MINUTES: z.coerce.number().int().positive().max(60).default(10),
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(600).default(60),

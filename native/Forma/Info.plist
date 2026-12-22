@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Forma</string>
+	<string>Elha</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -63,19 +63,19 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Forma can show your Apple Health workouts, steps, heart rate, and active energy beside your own training records. Health data stays on your device unless you explicitly share it.</string>
+	<string>Elha can show your Apple Health workouts, steps, heart rate, and active energy beside your own training records. Health data stays on your device unless you explicitly share it.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Forma does not write workout data to Apple Health. This permission is only requested if you choose to save a session to Health.</string>
+	<string>Elha does not write workout data to Apple Health. This permission is only requested if you choose to save a session to Health.</string>
 	<key>NSHealthClinicalHealthRecordsShareUsageDescription</key>
-	<string>Forma does not access clinical health records.</string>
+	<string>Elha does not access clinical health records.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Forma uses the camera for on-device exercise form analysis. Video frames are processed in memory with Apple Vision and are never uploaded or saved.</string>
+	<string>Elha uses the camera for on-device exercise form analysis. Video frames are processed in memory with Apple Vision and are never uploaded or saved.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Forma connects to the gym community backend on your local network while you develop or self-host it. Nothing on your local network is scanned or shared.</string>
+	<string>Elha connects to the gym community backend on your local network while you develop or self-host it. Nothing on your local network is scanned or shared.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Forma uses your location only when you tap “Find gyms near me” to show gyms within the radius you choose. It is never shared with other members.</string>
+	<string>Elha uses your location only when you tap “Find gyms near me” to show gyms within the radius you choose. It is never shared with other members.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

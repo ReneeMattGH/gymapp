@@ -612,7 +612,7 @@ final class AppModel {
     func deleteRemoteAccount(password: String) async throws {
         guard let accountService else { throw FormaError.backendRequired }
         try await accountService.deleteAccount(password: password)
-        accountNotice = "Your Forma account was deleted."
+        accountNotice = "Your Elha account was deleted."
     }
 
     func requestAccountPasswordReset(email: String) async throws {

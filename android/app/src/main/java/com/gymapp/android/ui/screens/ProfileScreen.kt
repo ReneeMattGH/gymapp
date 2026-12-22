@@ -160,7 +160,7 @@ fun ProfileScreen(
 
             localProfileCard(state)
 
-            VStackSection(title = "Forma account") {
+            VStackSection(title = "Elha account") {
                 SettingsRow(
                     icon = "person.crop.circle.badge.checkmark",
                     title = accountTitle(state),
@@ -191,7 +191,7 @@ fun ProfileScreen(
             VStackSection(title = "App") {
                 SettingsRow(
                     icon = "questionmark.circle",
-                    title = "How Forma works",
+                    title = "How Elha works",
                     detail = "Features, workouts, logging, and data",
                     onClick = onOpenHelp,
                 )
@@ -204,7 +204,7 @@ fun ProfileScreen(
             }
 
             NoticeBanner(
-                message = "Forma gives general fitness guidance, not medical advice. It cannot diagnose injuries or replace a clinician.",
+                message = "Elha gives general fitness guidance, not medical advice. It cannot diagnose injuries or replace a clinician.",
                 icon = "heart.text.square",
             )
 
@@ -214,7 +214,7 @@ fun ProfileScreen(
             )
 
             Text(
-                "Forma ${BuildConfig.VERSION_NAME} · Local database",
+                "Elha ${BuildConfig.VERSION_NAME} · Local database",
                 style = bodyFont(10f),
                 color = colors.textTertiary,
                 modifier = Modifier.fillMaxWidth(),

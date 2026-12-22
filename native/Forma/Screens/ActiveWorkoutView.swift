@@ -810,7 +810,7 @@ struct WorkoutSummaryView: View {
                             value: Formatters.weight(kilograms: volume, units: model.units) + " total",
                             valueColor: palette.accentText
                         )
-                        Text("Only sets with a recorded weight are counted. Forma never estimates calories or heart rate.")
+                        Text("Only sets with a recorded weight are counted. Elha never estimates calories or heart rate.")
                             .font(FormaFont.bodyFont(10.5))
                             .foregroundStyle(palette.textTertiary)
                     }

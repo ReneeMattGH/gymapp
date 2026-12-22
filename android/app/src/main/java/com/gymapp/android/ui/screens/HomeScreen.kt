@@ -125,37 +125,129 @@ fun HomeScreen(
         )
 
         FormaCard {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-                ProgressRing(
-                    progress = weekCount.toDouble() / weeklyTarget.toDouble(),
-                    size = 92.dp,
-                    lineWidth = 9.dp,
-                    label = "$weekCount/$weeklyTarget",
-                    caption = "this week",
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Weekly rhythm", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
-                        Text(
-                            if (weekCount >= weeklyTarget) {
-                                "Target hit — anything else is a bonus."
-                            } else {
-                                "${weeklyTarget - weekCount} session${if (weeklyTarget - weekCount == 1) "" else "s"} to go."
-                            },
-                            style = bodyFont(11.5f),
-                            color = colors.textSecondary,
-                        )
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
+                    ProgressRing(
+                        progress = weekCount.toDouble() / weeklyTarget.toDouble(),
+                        size = 92.dp,
+                        lineWidth = 9.dp,
+                        label = "$weekCount/$weeklyTarget",
+                        caption = "this week",
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Weekly goal", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
+                            Text(
+                                if (weekCount >= weeklyTarget) {
+                                    "Target hit — anything else is a bonus."
+                                } else {
+                                    "${weeklyTarget - weekCount} session${if (weeklyTarget - weekCount == 1) "" else "s"} to go."
+                                },
+                                style = bodyFont(11.5f),
+                                color = colors.textSecondary,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+                            MiniStat("${TrainingStats.currentStreak(state.sessions)}", "day streak")
+                            MiniStat("${state.completedSessions.size}", "total")
+                            MiniStat(
+                                "${state.completedSessions.sumOf { TrainingStats.sessionReps(it) }}",
+                                "reps",
+                            )
+                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                        MiniStat("${TrainingStats.currentStreak(state.sessions)}", "day streak")
-                        MiniStat("${state.completedSessions.size}", "total")
-                        MiniStat(
-                            "${state.completedSessions.sumOf { TrainingStats.sessionReps(it) }}",
-                            "reps",
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Progress", style = bodyFont(11f, FontWeight.SemiBold), color = colors.textSecondary)
+                        Text("${(weekCount.toDouble() / weeklyTarget.toDouble() * 100).toInt()}%", style = bodyFont(11f, FontWeight.Bold), color = colors.accentText)
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colors.surfaceRaised),
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth((weekCount.toDouble() / weeklyTarget.toDouble()).coerceIn(0.0, 1.0).toFloat())
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(colors.accent),
                         )
                     }
                 }
             }
+        }
+
+        FormaCard {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Weekly activity", style = displayFont(17f, FontWeight.SemiBold), color = colors.text)
+                    Text("Last 7 days", style = bodyFont(11.5f, FontWeight.Medium), color = colors.textSecondary)
+                }
+                val days = TrainingStats.lastDaysCounts(state.sessions, 7)
+                val maxVal = (days.maxOfOrNull { it.value } ?: 0).coerceAtLeast(1)
+                if (days.all { it.value == 0 }) {
+                    Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FormaIcon("chart.bar", size = 20.dp, tint = colors.textSecondary)
+                            Text("Finish a session to start the chart.", style = bodyFont(11.5f), color = colors.textSecondary)
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().height(150.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        days.forEach { day ->
+                            val fraction = day.value.toFloat() / maxVal.toFloat()
+                            val isToday = day.start == LocalDate.now()
+                            Column(
+                                Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Bottom,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height((150.dp * fraction).coerceAtLeast(4.dp))
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isToday) colors.accent else colors.accentText.copy(alpha = 0.7f)),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    day.start.dayOfWeek.name.take(1),
+                                    style = bodyFont(10f),
+                                    color = colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            MetricCard(
+                title = "Workouts",
+                value = "$weekCount",
+                detail = "this week",
+                icon = "figure.run",
+                modifier = Modifier.weight(1f),
+            )
+            val weekMinutes = state.completedSessions
+                .filter { FormaDate.date(it.startedAt) >= TrainingStats.startOfWeek() }
+                .sumOf { it.durationSeconds } / 60
+            MetricCard(
+                title = "Time trained",
+                value = if (weekMinutes > 0) "$weekMinutes" else "—",
+                detail = if (weekMinutes > 0) "minutes" else "no data",
+                icon = "clock",
+                modifier = Modifier.weight(1f),
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -198,7 +290,7 @@ fun HomeScreen(
         }
 
         Text(
-            "Forma provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.",
+            "Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.",
             style = bodyFont(10.5f),
             color = colors.textTertiary,
             modifier = Modifier.padding(top = Spacing.sm),
@@ -460,5 +552,31 @@ fun SessionRow(title: String, subtitle: String, onClick: () -> Unit) {
             Text(subtitle, style = bodyFont(11f), color = colors.textTertiary)
         }
         FormaIcon("chevron.right", size = 11.dp, tint = colors.textTertiary)
+    }
+}
+
+
+@Composable
+private fun MetricCard(title: String, value: String, detail: String, icon: String, modifier: Modifier = Modifier) {
+    val colors = FormaTheme.colors
+    Column(
+        modifier
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.lg))
+            .clip(RoundedCornerShape(Radius.lg))
+            .background(colors.surface)
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(colors.accentSoft),
+            contentAlignment = Alignment.Center,
+        ) {
+            FormaIcon(icon, size = 14.dp, tint = colors.accentText)
+        }
+        Text(value, style = displayFont(24f, FontWeight.Bold), color = colors.text)
+        Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            Text(title, style = bodyFont(12f, FontWeight.SemiBold), color = colors.text)
+            Text(detail, style = bodyFont(10.5f), color = colors.textTertiary)
+        }
     }
 }

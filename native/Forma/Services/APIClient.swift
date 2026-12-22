@@ -19,7 +19,7 @@ struct APIError: LocalizedError, Equatable, Sendable {
     static let notSignedIn = APIError(
         status: 401,
         code: "not_authenticated",
-        message: "Sign in with a Forma account to continue."
+        message: "Sign in with a Elha account to continue."
     )
 
     static func offline(_ underlying: Error) -> APIError {
@@ -28,9 +28,9 @@ struct APIError: LocalizedError, Equatable, Sendable {
         if config.backendUnreachableOnThisDevice {
             message = "This build points at a loopback address, which on a physical iPhone is the phone itself. Set FORMA_API_URL to your Mac's LAN address, for example http://192.168.1.20:8787."
         } else if let origin = config.apiBaseURL?.absoluteString {
-            message = "The Forma backend at \(origin) could not be reached. Check that it is running, that this device is on the same network, and that the firewall allows it."
+            message = "The Elha backend at \(origin) could not be reached. Check that it is running, that this device is on the same network, and that the firewall allows it."
         } else {
-            message = "The Forma backend could not be reached. Check that it is running and that this device can see it."
+            message = "The Elha backend could not be reached. Check that it is running and that this device can see it."
         }
         return APIError(status: 0, code: "network_unavailable", message: message)
     }

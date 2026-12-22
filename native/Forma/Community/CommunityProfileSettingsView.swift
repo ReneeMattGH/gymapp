@@ -29,7 +29,7 @@ struct CommunityProfileEditorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
-                Text("Your community profile is separate from your private Forma account. Only discoverable members can see it, and you choose whether your gym and area are shown.")
+                Text("Your community profile is separate from your private Elha account. Only discoverable members can see it, and you choose whether your gym and area are shown.")
                     .font(FormaFont.bodyFont(13))
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -269,7 +269,7 @@ struct CommunitySettingsView: View {
                             .font(FormaFont.bodyFont(13, weight: .semibold))
                             .foregroundStyle(palette.accentText)
                     }
-                    Text("Selection is coarse. Forma never uses GPS or reveals live gym presence.")
+                    Text("Selection is coarse. Elha never uses GPS or reveals live gym presence.")
                         .font(FormaFont.bodyFont(10))
                         .foregroundStyle(palette.textTertiary)
                 }
