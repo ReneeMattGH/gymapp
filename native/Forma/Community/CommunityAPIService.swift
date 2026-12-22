@@ -670,13 +670,19 @@ final class CommunitySocket: @unchecked Sendable {
         components?.scheme = baseURL.scheme == "https" ? "wss" : "ws"
         let basePath = baseURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         components?.path = (basePath.isEmpty ? "" : "/" + basePath) + "/socket.io/"
+        // The access token travels in the Socket.IO CONNECT auth payload, not
+        // in the URL, so proxies and request logs never record it.
         components?.queryItems = [
             URLQueryItem(name: "EIO", value: "4"),
             URLQueryItem(name: "transport", value: "websocket"),
-            URLQueryItem(name: "token", value: token),
         ]
         guard let url = components?.url else {
             throw CommunityError(message: "The realtime address could not be built.")
+        }
+        let authObject: [String: String] = ["token": token]
+        let authData = try JSONSerialization.data(withJSONObject: authObject, options: [])
+        guard let authJSON = String(data: authData, encoding: .utf8) else {
+            throw CommunityError(message: "The realtime credentials could not be encoded.")
         }
 
         let task = URLSession.shared.webSocketTask(with: url)
@@ -696,7 +702,7 @@ final class CommunitySocket: @unchecked Sendable {
             }
 
             if text.hasPrefix("0") {
-                try await task.send(.string("40"))
+                try await task.send(.string("40\(authJSON)"))
             } else if text == "2" {
                 try await task.send(.string("3"))
             } else if text.hasPrefix("44") || text.hasPrefix("41") {

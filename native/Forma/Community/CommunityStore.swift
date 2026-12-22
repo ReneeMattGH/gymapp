@@ -91,6 +91,7 @@ final class CommunityStore {
 
     @ObservationIgnored private var streamTask: Task<Void, Never>?
     @ObservationIgnored private var streamUserID: String?
+    @ObservationIgnored private var streamActive = false
     private var loadedUserID: String?
 
     static let pageSize = 20
@@ -139,12 +140,29 @@ final class CommunityStore {
             discoverResults = []
             phase = .loading
         }
-        if streamUserID != userID {
+        if streamActive, streamUserID != userID {
             startNotificationStream(service: service, userID: userID)
             streamUserID = userID
         }
         if phase == .ready, bootstrap != nil { return }
         await loadBootstrap()
+    }
+
+    /// Opens the authenticated socket only while the Community tab is visible
+    /// and the app is active. Leaving the tab or backgrounding the app closes
+    /// it, matching the Android lifecycle and avoiding a background stream.
+    func setStreamActive(_ active: Bool) {
+        streamActive = active
+        if active {
+            guard let service, let userID else { return }
+            guard streamUserID != userID else { return }
+            startNotificationStream(service: service, userID: userID)
+            streamUserID = userID
+        } else {
+            streamTask?.cancel()
+            streamTask = nil
+            streamUserID = nil
+        }
     }
 
     func loadBootstrap() async {
@@ -197,9 +215,16 @@ final class CommunityStore {
             lastRefreshed = Date()
             publishWidgetCounts()
         }
-        _ = try? await fetchConversations(service: service)
-        _ = try? await fetchNotifications(service: service)
-        _ = try? await fetchConnections(service: service)
+        if let rows = try? await fetchConversations(service: service) {
+            conversations = rows
+        }
+        if let rows = try? await fetchNotifications(service: service) {
+            notifications = rows
+            notificationsHasMore = rows.count >= 30
+        }
+        if let rows = try? await fetchConnections(service: service) {
+            connections = rows
+        }
     }
 
     /// Shares counts only, never message or notification content, and reloads

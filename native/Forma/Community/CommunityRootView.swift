@@ -41,8 +41,12 @@ enum CommunityRoute: Hashable {
 }
 
 struct CommunityRootView: View {
+    /// False while another tab is selected. The realtime socket follows this
+    /// and the scene phase so it never stays open in the background.
+    var isTabActive: Bool = true
     @Environment(AppModel.self) private var model
     @Environment(\.formaPalette) private var palette
+    @Environment(\.scenePhase) private var scenePhase
     @State private var store = CommunityStore()
     @State private var section: CommunitySection = .home
     @State private var path = NavigationPath()
@@ -68,9 +72,19 @@ struct CommunityRootView: View {
                 age: model.profile?.age
             )
             applyDeepLink(model.pendingDeepLink)
+            updateRealtimeLifecycle()
         }
         .onChange(of: model.pendingDeepLink, initial: true) { _, link in
             applyDeepLink(link)
+        }
+        .onChange(of: isTabActive) { _, _ in
+            updateRealtimeLifecycle()
+        }
+        .onChange(of: scenePhase) { _, _ in
+            updateRealtimeLifecycle()
+        }
+        .onDisappear {
+            store.setStreamActive(false)
         }
         .sheet(item: $showReportFor) { payload in
             CommunityReportSheet(
@@ -80,6 +94,14 @@ struct CommunityRootView: View {
             ) { reason, details in
                 await store.report(targetType: payload.targetType, targetID: payload.targetID, reason: reason, details: details)
             }
+        }
+    }
+
+    private func updateRealtimeLifecycle() {
+        let active = isTabActive && scenePhase == .active
+        store.setStreamActive(active)
+        if active {
+            Task { await store.refresh() }
         }
     }
 

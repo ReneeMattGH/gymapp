@@ -19,7 +19,7 @@ struct MainTabView: View {
                 .tabItem { Label("Workouts", systemImage: "dumbbell") }
                 .tag(AppTab.workouts)
 
-            CommunityRootView()
+            CommunityRootView(isTabActive: selection == .community)
                 .tabItem { Label("Community", systemImage: "person.2") }
                 .tag(AppTab.community)
 
