@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -146,6 +147,7 @@ fun FormaCard(
     Column(
         modifier
             .fillMaxWidth()
+            .shadow(elevation = if (style == CardStyle.RAISED) 6.dp else 3.dp, shape = RoundedCornerShape(Radius.lg))
             .clip(RoundedCornerShape(Radius.lg))
             .background(background)
             .border(1.dp, border, RoundedCornerShape(Radius.lg))
@@ -258,6 +260,7 @@ fun PrimaryButton(
         modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
+            .shadow(elevation = 6.dp, shape = RoundedCornerShape(Radius.md))
             .clip(RoundedCornerShape(Radius.md))
             .background(formaAccentBrush())
             .formaClickable(enabled = !isDisabled && !isLoading, onClick = onClick)
@@ -294,6 +297,7 @@ fun SecondaryButton(
         modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.md))
             .clip(RoundedCornerShape(Radius.md))
             .background(colors.surface)
             .border(1.dp, if (destructive) colors.danger.copy(alpha = 0.3f) else colors.border, RoundedCornerShape(Radius.md))
@@ -684,6 +688,7 @@ fun StatTile(value: String, label: String, detail: String? = null, accent: Boole
     Column(
         modifier
             .fillMaxWidth()
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.md))
             .clip(RoundedCornerShape(Radius.md))
             .background(colors.surface)
             .border(1.dp, if (accent) colors.accentBorder else colors.border, RoundedCornerShape(Radius.md))

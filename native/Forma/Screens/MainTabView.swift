@@ -442,6 +442,7 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: Radius.xl, style: .continuous)
                 .strokeBorder(palette.accentBorder, lineWidth: 1)
         }
+        .shadow(color: palette.accentText.opacity(0.16), radius: 16, x: 0, y: 8)
     }
 
     private func restCard(_ day: WorkoutDay) -> some View {
@@ -596,6 +597,7 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                 .strokeBorder(palette.border, lineWidth: 1)
         }
+        .shadow(color: palette.borderStrong.opacity(0.08), radius: 6, x: 0, y: 3)
     }
 
     // MARK: - Recent
@@ -650,6 +652,7 @@ struct HomeView: View {
             RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                 .strokeBorder(palette.border, lineWidth: 1)
         }
+        .shadow(color: palette.borderStrong.opacity(0.08), radius: 6, x: 0, y: 3)
     }
 
     // MARK: - Actions

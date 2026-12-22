@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -534,6 +535,7 @@ private fun SettingsRow(icon: String, title: String, detail: String, onClick: ()
     Row(
         Modifier
             .fillMaxWidth()
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.md))
             .clip(RoundedCornerShape(Radius.md))
             .background(colors.surface)
             .border(1.dp, colors.border, RoundedCornerShape(Radius.md))
@@ -884,6 +886,7 @@ private fun PreferenceSection(title: String, content: @Composable () -> Unit) {
         Column(
             Modifier
                 .fillMaxWidth()
+                .shadow(elevation = 3.dp, shape = RoundedCornerShape(Radius.lg))
                 .clip(RoundedCornerShape(Radius.lg))
                 .background(colors.surface)
                 .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))

@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -277,6 +278,7 @@ private fun WorkoutCard(day: WorkoutDay, state: FormaUiState, onStart: () -> Uni
     Column(
         Modifier
             .fillMaxWidth()
+            .shadow(elevation = 8.dp, shape = RoundedCornerShape(Radius.xl))
             .clip(RoundedCornerShape(Radius.xl))
             .background(colors.surface)
             .background(colors.accentSoft)
@@ -415,6 +417,7 @@ private fun QuickAction(
     val colors = FormaTheme.colors
     Column(
         modifier
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.lg))
             .clip(RoundedCornerShape(Radius.lg))
             .background(colors.surface)
             .formaClickable(onClick = onClick)
@@ -438,6 +441,7 @@ fun SessionRow(title: String, subtitle: String, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .shadow(elevation = 2.dp, shape = RoundedCornerShape(Radius.md))
             .clip(RoundedCornerShape(Radius.md))
             .background(colors.surface)
             .formaClickable(onClick = onClick)

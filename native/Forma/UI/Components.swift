@@ -53,6 +53,7 @@ struct FormaCard<Content: View>: View {
             RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                 .strokeBorder(style == .accent ? palette.accentBorder : palette.border, lineWidth: 1)
         }
+        .shadow(color: palette.borderStrong.opacity(style == .accent ? 0.22 : 0.12), radius: style == .accent ? 14 : 10, x: 0, y: style == .accent ? 8 : 5)
     }
 }
 
@@ -156,6 +157,7 @@ struct PrimaryButton: View {
             .frame(maxWidth: .infinity)
             .frame(minHeight: 50)
             .background(palette.accentGradient, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .shadow(color: palette.accentText.opacity(0.28), radius: 12, x: 0, y: 6)
         }
         .buttonStyle(PressableScaleStyle())
         .disabled(isDisabled || isLoading)
@@ -193,6 +195,7 @@ struct SecondaryButton: View {
                 RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .strokeBorder(destructive ? palette.danger.opacity(0.3) : palette.border, lineWidth: 1)
             }
+            .shadow(color: palette.borderStrong.opacity(0.10), radius: 6, x: 0, y: 3)
         }
         .buttonStyle(PressableScaleStyle())
         .disabled(isDisabled)
@@ -648,6 +651,7 @@ struct StatTile: View {
             RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                 .strokeBorder(accent ? palette.accentBorder : palette.border, lineWidth: 1)
         }
+        .shadow(color: palette.borderStrong.opacity(0.08), radius: 6, x: 0, y: 3)
     }
 }
 
