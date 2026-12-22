@@ -1,12 +1,18 @@
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import type { Express } from 'express';
 import { loadConfig, type Config } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
 import { createPool, type Pool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { createMailer, type Mailer, type OutboundMail } from '../src/auth/mailer.js';
+import {
+  createMailer,
+  type Mailer,
+  type MailSendResult,
+  type OutboundMail,
+} from '../src/auth/mailer.js';
 import { createAuthService } from '../src/auth/service.js';
 import { generateToken, hashToken } from '../src/auth/tokens.js';
 import { createCommunityService, noRealtime } from '../src/community/service.js';
@@ -16,8 +22,9 @@ class RecordingMailer implements Mailer {
   readonly configured = true;
   readonly provider = 'smtp' as const;
   readonly sent: OutboundMail[] = [];
-  async send(mail: OutboundMail): Promise<void> {
+  async send(mail: OutboundMail): Promise<MailSendResult> {
     this.sent.push(mail);
+    return { status: 'accepted', provider: 'smtp', attempts: 1 };
   }
   lastCode(): string {
     const mail = this.sent.at(-1);
@@ -47,9 +54,13 @@ describe('auth API', () => {
     LOG_LEVEL: 'silent',
   });
 
-  function buildApp(mailer: Mailer, config: Config = baseConfig): Express {
+  function buildApp(
+    mailer: Mailer,
+    config: Config = baseConfig,
+    onSessionsChanged?: (userId: string) => void,
+  ): Express {
     const logger = createLogger('silent');
-    const auth = createAuthService({ pool, config, mailer, logger });
+    const auth = createAuthService({ pool, config, mailer, logger, onSessionsChanged });
     const community = createCommunityService({ pool, config, logger, realtime: noRealtime });
     return createApp({ config, pool, logger, auth, community, mailer });
   }
@@ -135,6 +146,7 @@ describe('auth API', () => {
       NODE_ENV: 'production',
       DATABASE_URL: baseConfig.databaseUrl,
       LOG_LEVEL: 'silent',
+      PUBLIC_BASE_URL: 'https://api.forma.example',
     });
     const productionApp = buildApp(silentMailer, productionConfig);
     const response = await request(productionApp).get('/health');
@@ -504,6 +516,161 @@ describe('auth API', () => {
       status = response.status;
     }
     assert.equal(status, 429);
+  });
+
+  it('shares rate-limit counters across app instances through PostgreSQL', async () => {
+    const sharedConfig = loadConfig({
+      NODE_ENV: 'development',
+      DATABASE_URL: baseConfig.databaseUrl,
+      LOG_LEVEL: 'silent',
+      TRUST_PROXY: '1',
+    });
+    const first = buildApp(recordingMailer, sharedConfig);
+    const second = buildApp(recordingMailer, sharedConfig);
+    const ip = `203.0.113.${Math.floor(Math.random() * 200) + 1}`;
+
+    let status = 0;
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      const target = attempt % 2 === 0 ? first : second;
+      const response = await request(target)
+        .post('/api/v1/auth/login')
+        .set('x-forwarded-for', ip)
+        .send({ email: 'nobody@example.com', password: 'whatever-password' });
+      status = response.status;
+    }
+    assert.equal(status, 429, 'two instances must share one credential-attempt ceiling');
+  });
+
+  it('reports readiness separately from liveness', async () => {
+    const ready = await request(app).get('/ready');
+    assert.equal(ready.status, 200, ready.text);
+    assert.equal(ready.body.status, 'ready');
+    assert.equal(ready.body.schema, 'ok');
+
+    const prodConfig = loadConfig({
+      NODE_ENV: 'production',
+      DATABASE_URL: baseConfig.databaseUrl,
+      LOG_LEVEL: 'silent',
+      PUBLIC_BASE_URL: 'https://api.forma.example',
+      CORS_ORIGINS: 'https://app.forma.example',
+    });
+    const prodApp = buildApp(silentMailer, prodConfig);
+    const degraded = await request(prodApp).get('/ready');
+    assert.equal(degraded.status, 503);
+    assert.equal(degraded.body.email.configured, false);
+  });
+
+  it('rejects insecure production link and CORS origins', () => {
+    const base = {
+      NODE_ENV: 'production',
+      DATABASE_URL: baseConfig.databaseUrl,
+      LOG_LEVEL: 'silent',
+    };
+    assert.throws(
+      () => loadConfig({ ...base, PUBLIC_BASE_URL: 'https://api.forma.example', CORS_ORIGINS: 'http://app.forma.example' }),
+      /CORS_ORIGINS/,
+    );
+    assert.throws(
+      () => loadConfig({ ...base, PUBLIC_BASE_URL: 'https://api.forma.example', APP_LINK_BASE: 'http://localhost:3000/auth' }),
+      /APP_LINK_BASE/,
+    );
+    assert.throws(
+      () => loadConfig({ ...base, PUBLIC_BASE_URL: 'https://api.forma.example', APP_LINK_BASE: 'https://localhost/auth' }),
+      /APP_LINK_BASE/,
+    );
+    assert.throws(() => loadConfig({ ...base, APP_LINK_BASE: 'forma://auth' }), /PUBLIC_BASE_URL/);
+    assert.doesNotThrow(() =>
+      loadConfig({
+        ...base,
+        PUBLIC_BASE_URL: 'https://api.forma.example',
+        APP_LINK_BASE: 'forma://auth',
+        CORS_ORIGINS: 'https://app.forma.example',
+      }),
+    );
+  });
+
+  it('verifies Resend delivery webhooks and stores only provider identifiers', async () => {
+    const secret = `whsec_${randomBytes(24).toString('base64')}`;
+    const webhookConfig = loadConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: baseConfig.databaseUrl,
+      LOG_LEVEL: 'silent',
+      RESEND_WEBHOOK_SECRET: secret,
+    });
+    const webhookApp = buildApp(recordingMailer, webhookConfig);
+    const payload = JSON.stringify({
+      type: 'email.delivered',
+      created_at: '2026-12-22T10:00:00.000Z',
+      data: { email_id: `msg_${randomBytes(6).toString('hex')}`, to: ['private@example.com'] },
+    });
+    const messageId = (JSON.parse(payload) as { data: { email_id: string } }).data.email_id;
+    const id = `svix_${randomBytes(4).toString('hex')}`;
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
+    const signature = createHmac('sha256', key).update(`${id}.${timestamp}.${payload}`).digest('base64');
+
+    const accepted = await request(webhookApp)
+      .post('/api/v1/webhooks/resend')
+      .set('content-type', 'application/json')
+      .set('svix-id', id)
+      .set('svix-timestamp', timestamp)
+      .set('svix-signature', `v1,${signature}`)
+      .send(payload);
+    assert.equal(accepted.status, 200, accepted.text);
+
+    const stored = await pool.query(
+      'SELECT provider, provider_message_id, event_type, occurred_at FROM email_delivery_events WHERE provider_message_id = $1',
+      [messageId],
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.equal(stored.rows[0].provider, 'resend');
+    assert.equal(stored.rows[0].event_type, 'email.delivered');
+
+    // Replayed webhook is accepted but not stored twice.
+    const replay = await request(webhookApp)
+      .post('/api/v1/webhooks/resend')
+      .set('content-type', 'application/json')
+      .set('svix-id', id)
+      .set('svix-timestamp', timestamp)
+      .set('svix-signature', `v1,${signature}`)
+      .send(payload);
+    assert.equal(replay.status, 200, replay.text);
+    const count = await pool.query(
+      'SELECT count(*)::int AS total FROM email_delivery_events WHERE provider_message_id = $1',
+      [messageId],
+    );
+    assert.equal(count.rows[0].total, 1);
+
+    const forged = await request(webhookApp)
+      .post('/api/v1/webhooks/resend')
+      .set('content-type', 'application/json')
+      .set('svix-id', id)
+      .set('svix-timestamp', timestamp)
+      .set('svix-signature', 'v1,AAAA')
+      .send(payload);
+    assert.equal(forged.status, 401);
+
+    const staleTimestamp = String(Math.floor(Date.now() / 1000) - 3600);
+    const staleSignature = createHmac('sha256', key)
+      .update(`${id}.${staleTimestamp}.${payload}`)
+      .digest('base64');
+    const stale = await request(webhookApp)
+      .post('/api/v1/webhooks/resend')
+      .set('content-type', 'application/json')
+      .set('svix-id', id)
+      .set('svix-timestamp', staleTimestamp)
+      .set('svix-signature', `v1,${staleSignature}`)
+      .send(payload);
+    assert.equal(stale.status, 401);
+
+    const unconfigured = await request(app)
+      .post('/api/v1/webhooks/resend')
+      .set('content-type', 'application/json')
+      .set('svix-id', id)
+      .set('svix-timestamp', timestamp)
+      .set('svix-signature', `v1,${signature}`)
+      .send(payload);
+    assert.equal(unconfigured.status, 503);
   });
 
   it('rejects malformed JSON with a clear client error', async () => {

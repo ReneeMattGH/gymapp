@@ -26,6 +26,8 @@ const REQUIRED_TABLES = [
   'community_comments',
   'community_likes',
   'community_notifications',
+  'rate_limit_counters',
+  'email_delivery_events',
 ];
 
 /**

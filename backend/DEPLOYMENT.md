@@ -12,9 +12,25 @@ Deployment configuration reviewed in this phase:
   repository root, so this is what makes `./Dockerfile`, `dockerContext: .` and
   `preDeployCommand` resolve inside `backend/`.
 - Production config validation now rejects a placeholder `MAIL_FROM` when a mail
-  provider is configured, and requires an HTTPS `PUBLIC_BASE_URL`.
+  provider is configured, requires an HTTPS `PUBLIC_BASE_URL` (it builds avatar
+  URLs), rejects plain-HTTP or loopback `APP_LINK_BASE` and non-HTTPS
+  `CORS_ORIGINS`, and the server refuses to start in production without a mail
+  provider.
 - `npm audit --omit=dev` reports 0 vulnerabilities after moving to
   `nodemailer` 10.6.10 and `zod` 4.6.7.
+- HTTP rate limits are stored in PostgreSQL (`rate_limit_counters`, migration
+  `0006`) so every web instance shares one ceiling; no Redis is needed.
+- `GET /health` is the liveness probe; `GET /ready` also checks migrations and
+  schema compatibility before reporting ready.
+- The mailer retries transient Resend/SMTP failures with bounded backoff,
+  never retries authentication errors, records the provider message id, and
+  logs only the provider, attempt count, status and safe failure reason.
+- Resend delivery webhooks (`POST /api/v1/webhooks/resend`) are verified with
+  the Svix signature scheme and stored in `email_delivery_events` by provider
+  message id and event type only.
+- Socket.IO authenticates from the CONNECT `auth.token` payload (query-string
+  tokens are rejected), throttles failed handshakes per IP, and closes sockets
+  immediately when a session is revoked, logged out, or rotated.
 
 ## Provider
 
@@ -71,9 +87,12 @@ Postgres schema and migrations. Only configuration and packaging were added.
    - `MAIL_FROM` — e.g. `Forma <no-reply@yourdomain.com>` (domain must be
      verified in Resend).
    - `RESEND_API_KEY` — from the Resend dashboard (`re_...`). Never commit it.
-   - `PUBLIC_BASE_URL` — the service's public origin, e.g.
+   - `PUBLIC_BASE_URL` — required; the service's public origin, e.g.
      `https://forma-api.onrender.com` or `https://api.yourdomain.com`.
-   - `CORS_ORIGINS` — leave empty unless a browser client is added.
+   - `RESEND_WEBHOOK_SECRET` — optional; the `whsec_...` signing secret from
+     the Resend webhook you create below.
+   - `CORS_ORIGINS` — leave empty unless a browser client is added. Any entry
+     must be https in production.
    - `COMMUNITY_ADMIN_EMAILS` — comma-separated moderator addresses.
    - `GOOGLE_PLACES_API_KEY` — optional; without it gym discovery uses OSM.
 4. The first deploy runs `node dist/db/migrate-cli.js` in
@@ -105,20 +124,38 @@ hosts where an existing relay is preferred.
 
 2. Verify the domain in Resend, then create an API key with send permission.
 3. Set `RESEND_API_KEY` and `MAIL_FROM` in Render and redeploy.
+4. Optional but recommended: in Resend add a webhook for
+   `email.sent`, `email.delivered`, `email.bounced`, `email.complained`,
+   `email.failed` and `email.delivery_delayed` pointing at
+   `https://YOUR-ORIGIN/api/v1/webhooks/resend`. Copy its signing secret into
+   `RESEND_WEBHOOK_SECRET` and redeploy. Each event is verified and stored in
+   `email_delivery_events` (provider message id and event type only) and logged
+   as `email_delivery_event`.
 
 The API never logs, stores in plaintext, or returns the OTP. Only the Argon2id
 hash is stored. The code is written solely into the outbound email.
+
+Delivery statuses are distinct: `accepted` is returned by the API when Resend
+answers 200 with a message id (or the SMTP server queues the message).
+`delivered`, `bounced`, `complained`, `failed` and `delayed` arrive later only
+through the provider webhook; the API never reports them before the provider
+does. `GET /health` and `/ready` show whether email is configured, not whether
+a specific message was delivered.
 
 ## 3. Verify the deployment
 
 ```bash
 curl -sS https://YOUR-ORIGIN/health
 # {"status":"ok","database":"up","email":{"configured":true,"provider":"resend"},...}
+curl -sS https://YOUR-ORIGIN/ready
+# {"status":"ready","database":"up","schema":"ok","email":{"configured":true,...}}
 ```
 
 `/health` returns 503 with `status: "degraded"` if Postgres is unreachable, or
-if `NODE_ENV=production` and no mail provider is configured. It never reports
-`ok` in that state.
+if `NODE_ENV=production` and no mail provider is configured. `/ready` also
+returns 503 when migrations are missing or the schema does not match this
+build. Neither ever reports `ok`/`ready` in that state. The production process
+exits at startup rather than serve traffic without a mail provider.
 
 Then exercise registration end to end with a real inbox:
 
@@ -144,15 +181,19 @@ Auth routes: `POST /api/v1/auth/register`, `/login`, `/logout`, `/refresh`,
   errors include `userId`/`requestId` but never tokens, passwords or OTPs.
 - Health: Render polls `/health`; a failing check stops routing to the instance.
   `/health` returns 503 when Postgres is unreachable or when production has no
-  mail provider configured.
+  mail provider configured. Use `/ready` for a deeper readiness probe that also
+  verifies the migration table and required schema.
 - Restarts: Render restarts a crashed process automatically. SIGTERM triggers a
-  graceful close of Socket.IO, HTTP and the Postgres pool; Render waits up to
-  `maxShutdownDelaySeconds: 20`. The Docker image runs as the non-root `forma`
-  user with no writable application code.
-- Rate limiting: limits are stored in process memory. The Render service runs
-  one instance, so they apply across all requests. If the service is scaled to
-  more than one instance, move limits to a shared store (for example Postgres or
-  Redis).
+  graceful close of Socket.IO (which also closes the HTTP server), waits for
+  the Postgres pool to drain, and has a 15-second forced-exit guard; Render waits
+  up to `maxShutdownDelaySeconds: 20`. The Docker image runs as the non-root
+  `forma` user with no writable application code.
+- Rate limiting: HTTP limits (`120/min` general, `10/15 min` for sensitive auth
+  routes) are stored in the `rate_limit_counters` table, so they apply across
+  every web instance and survive restarts without Redis. Entries expire from
+  the window automatically and old rows are pruned periodically. Socket.IO
+  failed-handshake throttling and Community per-account action limits remain
+  per process/account; scale concerns are noted in Security notes.
 - Backups: paid Render Postgres plans include continuous backups with
   point-in-time recovery (PITR). Confirm the recovery window in
   `forma-postgres > Recovery` and restore to a new database from there rather
@@ -208,9 +249,22 @@ FORMA_API_URL=https://YOUR-ORIGIN ./gradlew :app:bundleRelease
 # or :app:assembleRelease for an APK
 ```
 
-Without a `signingConfig` the release output is unsigned. Create an upload
-keystore, keep it outside Git, and add a release signing config through
-`~/.gradle/gradle.properties` or CI secrets.
+Without signing credentials the release output is unsigned. To produce a
+signed release, create an upload keystore outside Git and set:
+
+```bash
+FORMA_RELEASE_KEYSTORE=/absolute/path/to/upload-keystore.jks \
+FORMA_RELEASE_KEYSTORE_PASSWORD='...' \
+FORMA_RELEASE_KEY_ALIAS='upload' \
+FORMA_RELEASE_KEY_PASSWORD='...' \
+FORMA_API_URL=https://YOUR-ORIGIN ./gradlew :app:bundleRelease
+```
+
+The matching machine-local Gradle properties are `forma.release.keystore`,
+`forma.release.keystorePassword`, `forma.release.keyAlias` and
+`forma.release.keyPassword`. A partial configuration fails the build with a
+clear error; secrets are never read from the repository. This workspace had no
+keystore, so no signed release artifact was produced.
 
 ## Local end-to-end verification without cloud credentials
 
@@ -241,6 +295,34 @@ The sink is a test tool, not a mail provider. Without a sink or
 account was verified. Production still requires a real provider (Resend or
 SMTP).
 
+## Email delivery implementation and verification
+
+- Provider order: Resend when `RESEND_API_KEY` is set, otherwise SMTP via
+  `SMTP_URL`. SMTP requires TLS (`smtps://` on 465 or STARTTLS on 587); loopback
+  plain SMTP is allowed only outside production config.
+- Timeouts: 10-second connect/greeting/socket limit for SMTP and a 10-second
+  request timeout for Resend. Transient failures (network errors, timeouts,
+  HTTP 408/425/429/5xx, SMTP connection errors) get up to 3 total attempts with
+  exponential backoff and a capped `Retry-After`. Authentication and envelope
+  errors are not retried.
+- Truthful failure: the API returns 503 `email_delivery_failed` when the
+  provider rejects or cannot be reached. OTP registration removes the
+  unverified account so the address can register again; a password-reset link
+  whose email failed is invalidated.
+- Structured logs: `email_accepted` (provider, message id, attempts),
+  `email_delivery_retry`, `email_delivery_failed` (provider, attempts, status or
+  error code), and `email_delivery_event` from webhooks. Recipient, subject,
+  body, OTP and tokens are never logged, and provider error bodies are discarded
+  because they can echo the recipient.
+- Automated coverage in `backend/tests/mailer.test.ts` uses an injected fetch
+  and a real local SMTP conversation to test acceptance, timeout, transient
+  retry, invalid credentials, server rejection and SMTP auth failure. These are
+  provider-protocol tests, **not** proof of real-inbox delivery.
+- Still required for live verification: a Resend account with verified domain
+  (or trusted SMTP relay), `RESEND_API_KEY`/`SMTP_URL`, `MAIL_FROM` and DNS.
+  Then run `npm run mail:test -- you@example.com`, register a real account, and
+  confirm the OTP and reset emails arrive in an external inbox.
+
 ## Email templates and throttling
 
 - Verification email: subject `Your Forma verification code`, plain text plus an
@@ -270,11 +352,28 @@ SMTP).
 - Authorization lives in SQL helpers and per-user queries, because this backend
   uses PostgreSQL directly (not Supabase). Cross-account isolation, blocks,
   suspension, age bands, conversation membership and admin-only routes are
-  tested in `backend/tests` (51 tests).
-- Avatar uploads accept JPEG/PNG up to 5 MB and now verify file magic bytes,
-  not only the client-supplied content type. Files are served read-only under
-  `/uploads` with `X-Content-Type-Options: nosniff` from Helmet.
+  tested in `backend/tests` (67 tests: auth, community, mailer).
+- Socket.IO accepts the access token only in the CONNECT auth payload, rejects
+  invalid, expired, revoked and unverified sessions, limits failed handshakes
+  per IP, has no client-to-server event handlers, and disconnects a user's
+  sockets immediately on logout, password change/reset, deletion, refresh
+  rotation and reuse detection. A periodic session recheck is a fallback.
+  Reconnect backoff is capped on both mobile clients; REST remains the source
+  of truth.
+- Avatar uploads accept JPEG/PNG up to 5 MB and verify file magic bytes, not
+  only the client-supplied content type; unknown media types are rejected in
+  the service as well as the route. Files are served read-only under `/uploads`
+  with `X-Content-Type-Options: nosniff` from Helmet.
 - Malformed JSON returns 400 and oversized bodies return 413.
+- Known low-severity residual: `POST /auth/register` returns 409
+  `email_taken` for an existing address, which can reveal that an address is
+  registered. Login, OTP verify and resend, and password reset use generic
+  responses. A user-facing flow that avoids the 409 would require a new
+  "account exists" email template and UI change.
+- Socket handshake failure counters are per process; HTTP limits are shared in
+  PostgreSQL. On a multi-instance deployment an attacker can multiply socket
+  handshake attempts by the instance count, which stays bounded by the 30
+  failures/10 minutes per instance and the DB-backed auth route limits.
 - Secrets live only in Render's environment and in the Resend dashboard. The
   mobile apps hold no email-provider key; they only call the Forma API.
 - HTTPS only in production; bearer tokens never appear in logs.

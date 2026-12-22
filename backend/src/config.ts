@@ -13,6 +13,7 @@ const configSchema = z.object({
   CORS_ORIGINS: z.string().default(''),
   SMTP_URL: z.string().url().optional(),
   RESEND_API_KEY: z.string().trim().optional(),
+  RESEND_WEBHOOK_SECRET: z.string().trim().optional(),
   MAIL_FROM: z.string().min(1).default('Forma <no-reply@example.com>'),
   APP_LINK_BASE: z.string().min(1).default('forma://auth'),
   OTP_TTL_MINUTES: z.coerce.number().int().positive().max(60).default(10),
@@ -54,6 +55,7 @@ export interface Config {
   corsOrigins: string[];
   smtpUrl?: string;
   resendApiKey?: string;
+  resendWebhookSecret?: string;
   mailFrom: string;
   appLinkBase: string;
   otpTtlMinutes: number;
@@ -102,6 +104,31 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (value.PUBLIC_BASE_URL && !value.PUBLIC_BASE_URL.startsWith('https://')) {
       throw new Error('Invalid configuration: PUBLIC_BASE_URL must use https in production');
     }
+    // Avatar URLs and shared public links are built from this origin. Without
+    // it the server would fall back to the request's Host header.
+    if (!value.PUBLIC_BASE_URL) {
+      throw new Error('Invalid configuration: PUBLIC_BASE_URL is required in production');
+    }
+    for (const origin of value.CORS_ORIGINS.split(',').map((item) => item.trim()).filter(Boolean)) {
+      if (!origin.startsWith('https://')) {
+        throw new Error('Invalid configuration: CORS_ORIGINS entries must use https in production');
+      }
+    }
+    // Password-reset emails carry this link. A plain-HTTP or loopback base
+    // would put a credential in transit or point at a developer machine.
+    if (/^http:\/\//i.test(value.APP_LINK_BASE)) {
+      throw new Error('Invalid configuration: APP_LINK_BASE must not use plain http in production');
+    }
+    const linkHost = (() => {
+      try {
+        return new URL(value.APP_LINK_BASE).hostname.toLowerCase();
+      } catch {
+        return '';
+      }
+    })();
+    if (linkHost === 'localhost' || linkHost === '127.0.0.1' || linkHost === '::1' || linkHost === '[::1]') {
+      throw new Error('Invalid configuration: APP_LINK_BASE must not point at localhost in production');
+    }
   }
   return {
     nodeEnv: value.NODE_ENV,
@@ -115,6 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     ...(value.SMTP_URL ? { smtpUrl: value.SMTP_URL } : {}),
     ...(value.RESEND_API_KEY ? { resendApiKey: value.RESEND_API_KEY } : {}),
+    ...(value.RESEND_WEBHOOK_SECRET ? { resendWebhookSecret: value.RESEND_WEBHOOK_SECRET } : {}),
     mailFrom: value.MAIL_FROM,
     appLinkBase: value.APP_LINK_BASE.replace(/\/+$/, ''),
     otpTtlMinutes: value.OTP_TTL_MINUTES,

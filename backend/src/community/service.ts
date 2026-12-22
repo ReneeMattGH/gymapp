@@ -17,9 +17,14 @@ export interface CommunityViewer {
 /** Realtime delivery. Implementations must not expose rows to other users. */
 export interface CommunityRealtime {
   emitToUser(userId: string, event: string, payload: unknown): void;
+  /** Closes every open stream for this account after logout, revocation or token rotation. */
+  disconnectUser(userId: string): void;
 }
 
-export const noRealtime: CommunityRealtime = { emitToUser: () => undefined };
+export const noRealtime: CommunityRealtime = {
+  emitToUser: () => undefined,
+  disconnectUser: () => undefined,
+};
 
 type Row = Record<string, any>;
 
@@ -158,6 +163,34 @@ export function createCommunityService(options: {
     );
     if (inserted.rows[0]) {
       realtime.emitToUser(input.userId, 'notification', inserted.rows[0]);
+    }
+  }
+
+  /**
+   * Signals the account (its other devices) and every accepted, unblocked
+   * connection so their member rows refresh after a profile, area or gym
+   * change. The payload is only a signal; no profile data travels in it.
+   */
+  async function notifyProfileChanged(viewer: CommunityViewer): Promise<void> {
+    realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+    try {
+      const audience = await pool.query<{ user_id: string }>(
+        `SELECT CASE WHEN requester_id = $1 THEN recipient_id ELSE requester_id END AS user_id
+           FROM community_connections
+          WHERE status = 'accepted'
+            AND (requester_id = $1 OR recipient_id = $1)
+            AND community_not_blocked(
+                  $1,
+                  CASE WHEN requester_id = $1 THEN recipient_id ELSE requester_id END
+                )
+          LIMIT 500`,
+        [viewer.userId],
+      );
+      for (const row of audience.rows) {
+        realtime.emitToUser(row.user_id, 'activity', { kind: 'profile_updated' });
+      }
+    } catch (error) {
+      logger.warn({ err: error, userId: viewer.userId }, 'could not load profile update audience');
     }
   }
 
@@ -1038,7 +1071,7 @@ export function createCommunityService(options: {
           );
         }
         await client.query('COMMIT');
-        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+        await notifyProfileChanged(viewer);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
@@ -1081,7 +1114,7 @@ export function createCommunityService(options: {
           }
         }
         await client.query('COMMIT');
-        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+        await notifyProfileChanged(viewer);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
@@ -1092,7 +1125,7 @@ export function createCommunityService(options: {
 
     async leaveGym(viewer: CommunityViewer): Promise<void> {
       await pool.query('DELETE FROM gym_memberships WHERE user_id = $1', [viewer.userId]);
-      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+      await notifyProfileChanged(viewer);
     },
 
     async setArea(viewer: CommunityViewer, cityInput: string, areaInput: string): Promise<void> {
@@ -1105,7 +1138,7 @@ export function createCommunityService(options: {
          ON CONFLICT (user_id) DO UPDATE SET city = excluded.city, area = excluded.area, updated_at = now()`,
         [viewer.userId, city, area],
       );
-      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+      await notifyProfileChanged(viewer);
     },
 
     async saveProfile(
@@ -1188,7 +1221,7 @@ export function createCommunityService(options: {
           [viewer.userId, ageBand],
         );
         await client.query('COMMIT');
-        realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+        await notifyProfileChanged(viewer);
         return saved.rows[0]!;
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
@@ -1259,7 +1292,7 @@ export function createCommunityService(options: {
           input.notifyLikes,
         ],
       );
-      realtime.emitToUser(viewer.userId, 'activity', { kind: 'profile_updated' });
+      await notifyProfileChanged(viewer);
       return saved.rows[0]!;
     },
 
@@ -1267,6 +1300,9 @@ export function createCommunityService(options: {
       await requireActive(viewer.userId, 'change its community profile');
       // The content type is supplied by the client, so check the file signature
       // as well. A renamed HTML or script file must never be stored as an image.
+      if (contentType !== 'image/png' && contentType !== 'image/jpeg') {
+        throw badRequest('invalid_image', 'Send a JPEG or PNG image.');
+      }
       if (contentType === 'image/png' && !looksLikePng(data)) {
         throw badRequest('invalid_image', 'Send a valid PNG image.');
       }

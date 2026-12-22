@@ -177,8 +177,20 @@ export function createAuthService(options: {
   config: Config;
   mailer: Mailer;
   logger: Logger;
+  /** Called after a commit that revokes or rotates sessions, so open realtime
+   *  streams stop at once instead of waiting for the next periodic recheck. */
+  onSessionsChanged?: (userId: string) => void;
 }) {
   const { pool, config, mailer, logger } = options;
+
+  function notifySessionsChanged(userId: string): void {
+    if (!options.onSessionsChanged) return;
+    try {
+      options.onSessionsChanged(userId);
+    } catch (error) {
+      logger.warn({ err: error, userId }, 'realtime session sync failed');
+    }
+  }
 
   async function issueSession(client: PoolClient, userId: string): Promise<AuthTokens> {
     const accessToken = generateToken();
@@ -538,6 +550,7 @@ export function createAuthService(options: {
             [stored.session_id],
           );
           await client.query('COMMIT');
+          notifySessionsChanged(stored.user_id);
           logger.warn({ sessionId: stored.session_id }, 'refresh token reuse detected');
           throw invalid;
         }
@@ -575,6 +588,9 @@ export function createAuthService(options: {
           [stored.session_id, hashToken(accessToken), accessExpires, refreshExpires],
         );
         await client.query('COMMIT');
+        // The old access-token hash no longer authenticates a socket, so open
+        // streams for this account reconnect with the fresh token.
+        notifySessionsChanged(stored.user_id);
 
         return {
           accessToken,
@@ -594,12 +610,13 @@ export function createAuthService(options: {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const session = await client.query<{ id: string }>(
+        const session = await client.query<{ id: string; user_id: string }>(
           `UPDATE sessions SET revoked_at = now()
-           WHERE access_token_hash = $1 AND revoked_at IS NULL RETURNING id`,
+           WHERE access_token_hash = $1 AND revoked_at IS NULL RETURNING id, user_id`,
           [hashToken(accessToken)],
         );
         const sessionId = session.rows[0]?.id;
+        const sessionUserId = session.rows[0]?.user_id;
         if (sessionId) {
           await client.query(
             `UPDATE refresh_tokens SET revoked_at = now()
@@ -608,6 +625,7 @@ export function createAuthService(options: {
           );
         }
         await client.query('COMMIT');
+        if (sessionUserId) notifySessionsChanged(sessionUserId);
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -653,6 +671,7 @@ export function createAuthService(options: {
         );
         await client.query('DELETE FROM users WHERE id = $1', [userId]);
         await client.query('COMMIT');
+        notifySessionsChanged(userId);
       } catch (error) {
         await client.query('ROLLBACK');
         throw error;
@@ -693,6 +712,7 @@ export function createAuthService(options: {
           [userId, currentSessionId],
         );
         await client.query('COMMIT');
+        notifySessionsChanged(userId);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;
@@ -782,6 +802,7 @@ export function createAuthService(options: {
           [reset.user_id],
         );
         await client.query('COMMIT');
+        notifySessionsChanged(reset.user_id);
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         throw error;

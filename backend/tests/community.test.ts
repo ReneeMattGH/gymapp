@@ -8,7 +8,7 @@ import { loadConfig, type Config } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
 import { createPool, type Pool } from '../src/db/pool.js';
 import { runMigrations, verifySchema } from '../src/db/migrate.js';
-import type { Mailer, OutboundMail } from '../src/auth/mailer.js';
+import type { Mailer, MailSendResult, OutboundMail } from '../src/auth/mailer.js';
 import { createAuthService } from '../src/auth/service.js';
 import {
   createCommunityService,
@@ -28,8 +28,14 @@ interface Account {
 class RecordingRealtime implements CommunityRealtime {
   readonly events: Array<{ userId: string; event: string; payload: unknown }> = [];
 
+  disconnected: string[] = [];
+
   emitToUser(userId: string, event: string, payload: unknown): void {
     this.events.push({ userId, event, payload });
+  }
+
+  disconnectUser(userId: string): void {
+    this.disconnected.push(userId);
   }
 
   eventsFor(userId: string, event: string): unknown[] {
@@ -41,8 +47,9 @@ class RecordingMailer implements Mailer {
   readonly configured = true;
   readonly provider = 'smtp' as const;
   readonly sent: OutboundMail[] = [];
-  async send(mail: OutboundMail): Promise<void> {
+  async send(mail: OutboundMail): Promise<MailSendResult> {
     this.sent.push(mail);
+    return { status: 'accepted', provider: 'smtp', attempts: 1 };
   }
   lastCode(): string {
     const mail = this.sent.at(-1);
@@ -119,7 +126,13 @@ describe('community API', () => {
 
   function buildApp(broadcast: CommunityRealtime, provider: GymProvider | null = null): Express {
     const logger = createLogger('silent');
-    const auth = createAuthService({ pool, config, mailer, logger });
+    const auth = createAuthService({
+      pool,
+      config,
+      mailer,
+      logger,
+      onSessionsChanged: (userId) => broadcast.disconnectUser(userId),
+    });
     const community = createCommunityService({ pool, config, logger, realtime: broadcast, gymProvider: provider });
     return createApp({ config, pool, logger, auth, community, mailer });
   }
@@ -1021,6 +1034,27 @@ describe('community API', () => {
     );
   });
 
+  it('notifies accepted connections of profile updates but never strangers', async () => {
+    const a = await readyMember('profileowner');
+    const b = await readyMember('profilefriend');
+    const stranger = await readyMember('profilestranger');
+    await connectPair(a, b);
+    realtime.events.length = 0;
+
+    const updated = await request(app)
+      .put('/api/v1/community/profile')
+      .set(auth(a))
+      .send({ username: 'profileowner', displayName: 'Renamed Owner', interests: [], categories: [], age: 30 });
+    assert.equal(updated.status, 200, updated.text);
+
+    const kinds = (userId: string) =>
+      (realtime.eventsFor(userId, 'activity') as Array<{ kind?: string }>).map((event) => event.kind);
+    assert.ok(kinds(a.userId).includes('profile_updated'), 'the owner is signalled for its other devices');
+    assert.ok(kinds(b.userId).includes('profile_updated'), 'an accepted connection must see the new profile');
+    assert.ok(!kinds(stranger.userId).includes('profile_updated'), 'a stranger must not receive profile signals');
+    assert.deepEqual(realtime.eventsFor(b.userId, 'activity'), [{ kind: 'profile_updated' }]);
+  });
+
   it('refuses to accept a request once the requester is suspended', async () => {
     const admin = await register('admin', ADMIN_EMAIL);
     const requester = await readyMember('suspendrequester');
@@ -1107,6 +1141,9 @@ describe('community API', () => {
       emitToUser(userId, event, payload) {
         live.emitToUser(userId, event, payload);
       },
+      disconnectUser(userId) {
+        live.disconnectUser(userId);
+      },
     };
     app = buildApp(proxy);
     live = attachCommunityRealtime({ io, pool, logger: createLogger('silent') });
@@ -1140,29 +1177,97 @@ describe('community API', () => {
     void live;
   });
 
-  it('disconnects an open socket once its session is revoked', async () => {
+  it('closes an open socket at once when its session is revoked or rotated', async () => {
     const member = await readyMember('revokedstream');
 
     const server: HttpServer = createServer(app);
     const io = new Server(server, { serveClient: false });
-    attachCommunityRealtime({ io, pool, logger: createLogger('silent'), sessionRecheckMs: 50 });
+    let live: CommunityRealtime = noRealtime;
+    const proxy: CommunityRealtime = {
+      emitToUser(userId, event, payload) {
+        live.emitToUser(userId, event, payload);
+      },
+      disconnectUser(userId) {
+        live.disconnectUser(userId);
+      },
+    };
+    // Default 60 s periodic recheck: the 2 s assertion proves the immediate
+    // session-change signal closed the socket, not the timer.
+    live = attachCommunityRealtime({ io, pool, logger: createLogger('silent') });
+    const proxied = buildApp(proxy);
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
     assert.ok(address && typeof address === 'object');
     const baseUrl = `http://127.0.0.1:${address.port}`;
 
-    const socket = await openSocket(baseUrl, member.token);
-    try {
-      const logout = await request(app).post('/api/v1/auth/logout').set(auth(member));
-      assert.equal(logout.status, 204, logout.text);
-      await Promise.race([
+    const openStream = async (token: string) => await openSocket(baseUrl, token);
+    const expectClosed = (socket: SocketHandle) =>
+      Promise.race([
         socket.closed,
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('the socket stayed open after its session was revoked')), 2000),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('the socket stayed open after its session changed')), 2000),
         ),
       ]);
+
+    const socket = await openStream(member.token);
+    try {
+      const logout = await request(proxied).post('/api/v1/auth/logout').set(auth(member));
+      assert.equal(logout.status, 204, logout.text);
+      await expectClosed(socket);
     } finally {
       socket.close();
+    }
+
+    // Sign in again, rotate the tokens, and confirm the old stream closes while
+    // the new access token opens a working stream.
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: member.email, password: 'correct horse battery' });
+    assert.equal(login.status, 200, login.text);
+    const rotatedSocket = await openStream(login.body.tokens.accessToken);
+    try {
+      const refreshed = await request(proxied)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: login.body.tokens.refreshToken });
+      assert.equal(refreshed.status, 200, refreshed.text);
+      await expectClosed(rotatedSocket);
+      const nextSocket = await openStream(refreshed.body.tokens.accessToken);
+      await nextSocket.next('ready', 2000);
+      nextSocket.close();
+    } finally {
+      rotatedSocket.close();
+      io.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  it('rejects query-string tokens and throttles failed socket handshakes', async () => {
+    const member = await readyMember('socketguard');
+    const server: HttpServer = createServer(app);
+    const io = new Server(server, { serveClient: false });
+    attachCommunityRealtime({
+      io,
+      pool,
+      logger: createLogger('silent'),
+      maxAuthFailures: 3,
+      authFailureWindowMs: 60_000,
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      const querySocket = await openSocket(baseUrl, member.token, { expectFailure: true, tokenPlacement: 'query' });
+      querySocket.close();
+      const badOne = await openSocket(baseUrl, 'not-a-real-token-xxxxxxxxxxxxxxxxxxxx', { expectFailure: true });
+      badOne.close();
+      const badTwo = await openSocket(baseUrl, 'not-a-real-token-yyyyyyyyyyyyyyyyyyyy', { expectFailure: true });
+      badTwo.close();
+      // Three failures reached the per-IP ceiling; even a valid token is now refused.
+      const blocked = await openSocket(baseUrl, member.token, { expectFailure: true });
+      blocked.close();
+    } finally {
       io.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -1178,9 +1283,11 @@ interface SocketHandle {
 async function openSocket(
   baseUrl: string,
   token: string,
-  options: { expectFailure?: boolean } = {},
+  options: { expectFailure?: boolean; tokenPlacement?: 'auth' | 'query' } = {},
 ): Promise<SocketHandle> {
-  const url = `${baseUrl.replace(/^http/, 'ws')}/socket.io/?EIO=4&transport=websocket&token=${encodeURIComponent(token)}`;
+  const placement = options.tokenPlacement ?? 'auth';
+  const query = placement === 'query' ? `&token=${encodeURIComponent(token)}` : '';
+  const url = `${baseUrl.replace(/^http/, 'ws')}/socket.io/?EIO=4&transport=websocket${query}`;
   const socket = new WebSocket(url);
   const events: Array<{ name: string; payload: Record<string, any> }> = [];
   const listeners: Array<() => void> = [];
@@ -1193,7 +1300,7 @@ async function openSocket(
 
   function handle(raw: string): void {
     if (raw.startsWith('0')) {
-      socket.send('40');
+      socket.send(placement === 'auth' ? `40${JSON.stringify({ token })}` : '40');
       return;
     }
     if (raw === '2') {
