@@ -81,6 +81,7 @@ import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TagLabel
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.theme.FormaTheme
+import com.gymapp.android.ui.theme.HomeDesign
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
@@ -112,7 +113,7 @@ fun WorkoutsScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Spacing.xl)
-            .padding(top = Spacing.md, bottom = Spacing.xxxl),
+            .padding(top = Spacing.md, bottom = Spacing.xxxl + HomeDesign.navReservedHeight),
         verticalArrangement = Arrangement.spacedBy(Spacing.xl),
     ) {
         PageHeading(

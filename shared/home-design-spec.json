@@ -1,0 +1,99 @@
+{
+  "_doc": "Canonical Home dashboard + floating tab bar design tokens for the native iOS and Android apps. native/Forma/Core/HomeDesign.swift and android/app/src/main/java/com/gymapp/android/ui/theme/HomeDesign.kt mirror these values. Change this file and both token files together. Colours are intentionally not listed here: both apps keep using the existing Elha palette.",
+  "version": 1,
+  "layout": {
+    "pageHorizontalMargin": 20,
+    "compactPageHorizontalMargin": 16,
+    "compactWidthThreshold": 360,
+    "contentMaxWidth": 620,
+    "topPadding": 12,
+    "sectionSpacing": 20,
+    "cardSpacing": 12,
+    "scrollBottomClearance": 32
+  },
+  "typography": {
+    "greetingEyebrow": 11,
+    "greetingTitle": 30,
+    "cardTitle": 19,
+    "sectionTitle": 17,
+    "heroValue": 34,
+    "metricValue": 26,
+    "reportValue": 22,
+    "body": 12.5,
+    "cardDetail": 12,
+    "caption": 11,
+    "metricTitle": 12,
+    "metricDetail": 10.5,
+    "chartDayLabel": 10,
+    "chartDetail": 11.5,
+    "navLabel": 10
+  },
+  "cards": {
+    "radius": 24,
+    "heroRadius": 26,
+    "metricRadius": 20,
+    "padding": 18,
+    "metricPadding": 14,
+    "metricMinHeight": 128,
+    "borderWidth": 1
+  },
+  "icons": {
+    "heroBadgeSize": 48,
+    "heroBadgeRadius": 14,
+    "heroIconSize": 22,
+    "metricBadgeSize": 34,
+    "metricBadgeRadius": 10,
+    "metricIconSize": 16,
+    "headerButtonSize": 44,
+    "headerAvatarSize": 36,
+    "chevronSize": 11,
+    "navIconSize": 20
+  },
+  "progress": {
+    "barHeight": 8,
+    "barRadius": 4,
+    "chartHeight": 120,
+    "chartBarMaxWidth": 18,
+    "chartBarRadius": 6,
+    "chartColumnSpacing": 4,
+    "chartColumnPadding": 8,
+    "chartColumnRadius": 14,
+    "chartLabelGap": 8
+  },
+  "navigation": {
+    "horizontalMargin": 16,
+    "height": 68,
+    "cornerRadius": 34,
+    "activePillHeight": 56,
+    "activePillRadius": 28,
+    "outerPadding": 6,
+    "bottomGap": 8,
+    "borderWidth": 1,
+    "labelSpacing": 3,
+    "reservedHeight": 76
+  },
+  "motion": {
+    "entranceDurationMs": 420,
+    "entranceStaggerMs": 55,
+    "entranceOffset": 14,
+    "progressDurationMs": 700,
+    "chartDurationMs": 520,
+    "chartStaggerMs": 45,
+    "navDurationMs": 280,
+    "daySelectDurationMs": 180,
+    "pressScale": 0.98,
+    "pressDurationMs": 160,
+    "easing": {
+      "entrance": [0.0, 0.0, 0.58, 1.0],
+      "progress": [0.33, 1.0, 0.68, 1.0],
+      "chart": [0.33, 1.0, 0.68, 1.0],
+      "nav": [0.22, 1.0, 0.36, 1.0],
+      "daySelect": [0.0, 0.0, 0.58, 1.0]
+    }
+  },
+  "responsive": {
+    "metricColumns": 2,
+    "chartDays": 7,
+    "weekdayLabelStyle": "short"
+  }
+}

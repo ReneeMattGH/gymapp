@@ -3,20 +3,27 @@ package com.gymapp.android.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -33,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalView
@@ -74,7 +82,10 @@ import com.gymapp.android.ui.screens.SessionDetailScreen
 import com.gymapp.android.ui.screens.WorkoutSummaryScreen
 import com.gymapp.android.ui.screens.WorkoutsScreen
 import com.gymapp.android.ui.theme.FormaTheme
+import com.gymapp.android.ui.theme.HomeDesign
+import com.gymapp.android.ui.theme.HomeEasing
 import com.gymapp.android.ui.theme.Spacing
+import com.gymapp.android.ui.theme.rememberReduceMotion
 import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
 
@@ -216,10 +227,12 @@ private fun MainShell(
     val backStack by navController.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
     val showTabs = route in setOf(Routes.HOME, Routes.WORKOUTS, Routes.COMMUNITY, Routes.PROGRESS, Routes.PROFILE)
+    // Tab content scrolls under the floating pill like on iOS; each tab screen adds
+    // HomeDesign.navReservedHeight to its bottom padding so the end of its content clears the pill.
+    val contentModifier = if (showTabs) Modifier.fillMaxSize().navigationBarsPadding() else Modifier.fillMaxSize()
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
-            NavHost(navController = navController, startDestination = Routes.HOME) {
+    Box(Modifier.fillMaxSize()) {
+        NavHost(navController = navController, startDestination = Routes.HOME, modifier = contentModifier) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         model = model,
@@ -228,6 +241,7 @@ private fun MainShell(
                         onOpenWorkouts = { navController.openTab(Routes.WORKOUTS) },
                         onOpenProgress = { navController.openTab(Routes.PROGRESS) },
                         onOpenProfile = { navController.openTab(Routes.PROFILE) },
+                        onOpenCommunity = { navController.openTab(Routes.COMMUNITY) },
                         onOpenLibrary = { navController.navigate(Routes.LIBRARY) },
                         onOpenRecovery = { navController.navigate(Routes.RECOVERY) },
                         onOpenSession = { navController.navigate(Routes.session(it)) },
@@ -340,10 +354,10 @@ private fun MainShell(
                         onBack = { navController.popBackStack() },
                     )
                 }
-            }
         }
         if (showTabs) {
             FormaTabBar(
+                modifier = Modifier.align(Alignment.BottomCenter),
                 selected = route ?: Routes.HOME,
                 onSelect = { navController.openTab(it) },
             )
@@ -351,9 +365,16 @@ private fun MainShell(
     }
 }
 
+/// Floating capsule navigation shared visually with iOS's `FloatingTabBar`.
+/// Sizes, radii, padding, border, motion and safe-area rules come from `HomeDesign`.
 @Composable
-private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
+private fun FormaTabBar(
+    modifier: Modifier = Modifier,
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
     val colors = FormaTheme.colors
+    val reduceMotion = rememberReduceMotion()
     val items = listOf(
         Triple(Routes.HOME, "house", "Home"),
         Triple(Routes.WORKOUTS, "dumbbell", "Workouts"),
@@ -361,39 +382,72 @@ private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
         Triple(Routes.PROGRESS, "chart.line.uptrend.xyaxis", "Progress"),
         Triple(Routes.PROFILE, "person.crop.circle", "Profile"),
     )
-    Column {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Row(
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(
+                start = HomeDesign.navHorizontalMargin,
+                end = HomeDesign.navHorizontalMargin,
+                bottom = HomeDesign.navBottomGap,
+            ),
+    ) {
+        val shape = RoundedCornerShape(HomeDesign.navCornerRadius)
+        val pillShape = RoundedCornerShape(HomeDesign.navActivePillRadius)
+        val activeIndex = items.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+        val itemWidth = (maxWidth - HomeDesign.navOuterPadding * 2f) / items.size.toFloat()
+        val indicatorOffset by animateDpAsState(
+            targetValue = itemWidth * activeIndex.toFloat(),
+            animationSpec = if (reduceMotion) snap() else tween(
+                durationMillis = HomeDesign.navDurationMs,
+                easing = HomeEasing.nav,
+            ),
+            label = "tabIndicator",
+        )
+        Box(
             Modifier
                 .fillMaxWidth()
-                .background(colors.background)
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.md, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .height(HomeDesign.navHeight)
+                .shadow(elevation = 16.dp, shape = shape, clip = false)
+                .clip(shape)
+                .background(colors.surface)
+                .border(HomeDesign.navBorderWidth, colors.borderStrong, shape)
+                .padding(HomeDesign.navOuterPadding),
         ) {
-            items.forEach { (route, icon, label) ->
-                val active = selected == route
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (active) colors.accentSoft else Color.Transparent)
-                        .formaClickable { if (!active) onSelect(route) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    FormaIcon(
-                        icon,
-                        size = 19.dp,
-                        tint = if (active) colors.accentText else colors.textTertiary,
-                    )
-                    Text(
-                        label,
-                        style = bodyFont(10f, if (active) FontWeight.SemiBold else FontWeight.Medium),
-                        color = if (active) colors.accentText else colors.textTertiary,
-                    )
+            Box(
+                Modifier
+                    .offset(x = indicatorOffset)
+                    .width(itemWidth)
+                    .height(HomeDesign.navActivePillHeight)
+                    .clip(pillShape)
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accentBorder, pillShape),
+            )
+            Row(Modifier.fillMaxSize()) {
+                items.forEach { (route, icon, label) ->
+                    val active = selected == route
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(pillShape)
+                            .formaClickable { if (!active) onSelect(route) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        FormaIcon(
+                            icon,
+                            size = HomeDesign.navIconSize,
+                            tint = if (active) colors.accentText else colors.textTertiary,
+                        )
+                        Spacer(Modifier.height(HomeDesign.navLabelSpacing))
+                        Text(
+                            label,
+                            style = bodyFont(HomeDesign.navLabel, if (active) FontWeight.SemiBold else FontWeight.Medium),
+                            color = if (active) colors.accentText else colors.textTertiary,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
