@@ -18,7 +18,7 @@ final class FormaFlowTests: XCTestCase {
     func testEmailOtpRegistrationWithDeliveredCode() throws {
         completeOnboardingIfNeeded()
 
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         openAccountSignedOut()
 
         guard backendIsReachable() else {
@@ -67,8 +67,8 @@ final class FormaFlowTests: XCTestCase {
         // Verification state and tokens must survive a cold start.
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20), "The app did not relaunch")
-        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(app.buttons["tab-profile"].waitForExistence(timeout: 20), "The app did not relaunch")
+        app.buttons["tab-profile"].tap()
         let restoredRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", email)).firstMatch
         scrollUntilHittable(restoredRow)
         XCTAssertTrue(restoredRow.waitForExistence(timeout: 20), "The verified account was not restored after relaunch")
@@ -80,17 +80,17 @@ final class FormaFlowTests: XCTestCase {
     func testLocalProfileOnboardingWorkoutAndTabs() throws {
         completeOnboardingIfNeeded()
 
-        let homeTab = app.tabBars.buttons["Home"]
+        let homeTab = app.buttons["tab-home"]
         XCTAssertTrue(homeTab.waitForExistence(timeout: 10), "Main tabs did not appear")
 
         let tabNames = ["Home", "Workouts", "Community", "Progress", "Profile"]
         for (index, name) in tabNames.enumerated() {
-            app.tabBars.buttons[name].tap()
+            app.buttons["tab-\(name.lowercased())"].tap()
             sleep(1)
             snap("1\(index)-tab-\(name.lowercased())")
         }
 
-        app.tabBars.buttons["Workouts"].tap()
+        app.buttons["tab-workouts"].tap()
         startWorkout()
         sleep(2)
         snap("20-workout-active")
@@ -120,11 +120,11 @@ final class FormaFlowTests: XCTestCase {
         snap("22-workout-summary")
         done.tap()
 
-        app.tabBars.buttons["Progress"].tap()
+        app.buttons["tab-progress"].tap()
         sleep(1)
         snap("23-progress-after-workout")
 
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         sleep(2)
         let communityUnavailable = app.staticTexts.matching(
             NSPredicate(format: "label IN %@", ["Sign in to join the community", "Community needs the Elha backend"])
@@ -140,7 +140,7 @@ final class FormaFlowTests: XCTestCase {
         sleep(1)
         snap("24-community-unavailable")
 
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         sleep(1)
         XCTAssertTrue(
             app.staticTexts["PROFILES"].waitForExistence(timeout: 8),
@@ -179,7 +179,7 @@ final class FormaFlowTests: XCTestCase {
         snap("27-health")
 
         app.navigationBars.buttons.firstMatch.tap()
-        app.tabBars.buttons["Workouts"].tap()
+        app.buttons["tab-workouts"].tap()
         sleep(1)
         // Finishing a workout can leave the workout-day screen pushed on this tab.
         let workoutsBack = app.navigationBars.buttons["BackButton"]
@@ -242,10 +242,10 @@ final class FormaFlowTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), "Profile and plan did not persist across relaunch")
+        XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 20), "Profile and plan did not persist across relaunch")
         snap("31-relaunch-home")
 
-        app.tabBars.buttons["Progress"].tap()
+        app.buttons["tab-progress"].tap()
         sleep(1)
         XCTAssertFalse(app.staticTexts["Finish a session to start the chart."].exists, "Saved session is missing from progress charts")
         snap("32-relaunch-progress")
@@ -303,7 +303,7 @@ final class FormaFlowTests: XCTestCase {
             expectedReminderText: "7:43 AM"
         )
 
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         let addProfile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Add profile")).firstMatch
         XCTAssertTrue(addProfile.waitForExistence(timeout: 10), "Community is missing the Add profile entry point")
         scrollUntilHittable(addProfile)
@@ -336,7 +336,7 @@ final class FormaFlowTests: XCTestCase {
 
         // Profile hides its navigation bar; Account opened from its row must
         // still show a back button.
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         let accountRow = app.buttons.matching(
             NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Connect account", "Signed in")
         ).firstMatch
@@ -385,8 +385,8 @@ final class FormaFlowTests: XCTestCase {
 
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20), "The app did not relaunch")
-        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(app.buttons["tab-profile"].waitForExistence(timeout: 20), "The app did not relaunch")
+        app.buttons["tab-profile"].tap()
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Reminders")).firstMatch
         scrollUntilHittable(row)
         row.tap()
@@ -491,8 +491,8 @@ final class FormaFlowTests: XCTestCase {
         // /auth/me, not ask the member to sign in again.
         app.terminate()
         app.launch()
-        XCTAssertTrue(app.tabBars.buttons["Profile"].waitForExistence(timeout: 20), "The app did not relaunch")
-        app.tabBars.buttons["Profile"].tap()
+        XCTAssertTrue(app.buttons["tab-profile"].waitForExistence(timeout: 20), "The app did not relaunch")
+        app.buttons["tab-profile"].tap()
         let restoredRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", email)).firstMatch
         XCTAssertTrue(restoredRow.waitForExistence(timeout: 20), "The account row did not show the restored session")
         restoredRow.tap()
@@ -526,13 +526,13 @@ final class FormaFlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 15), "Deleting the account did not return to the signed-out form")
         snap("24f-account-deleted")
 
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         XCTAssertTrue(
             app.staticTexts["Sign in to join the community"].waitForExistence(timeout: 15),
             "Community should return to the signed-out notice after the account is deleted"
         )
         snap("24g-community-signed-out")
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         sleep(1)
 
         app.navigationBars.buttons.firstMatch.tap()
@@ -542,7 +542,7 @@ final class FormaFlowTests: XCTestCase {
     /// With a real signed-in account, Community must render the live bootstrap
     /// from the backend instead of the unavailable notice.
     private func verifyLiveCommunity() {
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         XCTAssertTrue(
             app.staticTexts["Train together."].waitForExistence(timeout: 20),
             "Signed-in Community did not load from the backend"
@@ -575,7 +575,7 @@ final class FormaFlowTests: XCTestCase {
         verifyCommunityPrivacy()
         verifyGlobalDiscovery()
 
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         sleep(1)
     }
 
@@ -710,7 +710,7 @@ final class FormaFlowTests: XCTestCase {
         let updatedName = env["FORMA_TEST_UPDATED_NAME"] ?? ""
 
         completeOnboardingIfNeeded()
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         openAccountSignedOut()
 
         guard backendIsReachable() else {
@@ -739,7 +739,7 @@ final class FormaFlowTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
 
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         XCTAssertTrue(
             app.staticTexts["Train together."].waitForExistence(timeout: 20),
             "Community did not load for the shared account"
@@ -821,7 +821,7 @@ final class FormaFlowTests: XCTestCase {
         let updatedName = env["FORMA_TEST_UPDATED_NAME"] ?? "Final iOS A Renamed"
 
         completeOnboardingIfNeeded()
-        app.tabBars.buttons["Profile"].tap()
+        app.buttons["tab-profile"].tap()
         openAccountSignedOut()
         guard backendIsReachable() else {
             throw XCTSkip("No backend answered; the live realtime check was not run.")
@@ -846,7 +846,7 @@ final class FormaFlowTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
         sleep(1)
 
-        app.tabBars.buttons["Community"].tap()
+        app.buttons["tab-community"].tap()
         XCTAssertTrue(app.staticTexts["Train together."].waitForExistence(timeout: 20), "Community did not load")
         XCTAssertFalse(app.buttons["Accept"].firstMatch.exists, "There should be no incoming request before Android sends one")
         snap("71-live-community-home")
@@ -1017,7 +1017,7 @@ final class FormaFlowTests: XCTestCase {
     ) {
         let nameField = app.textFields["What should we call you?"]
         guard nameField.waitForExistence(timeout: 25) else {
-            XCTAssertTrue(app.tabBars.buttons["Home"].waitForExistence(timeout: 20), "Neither onboarding nor the main app appeared")
+            XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 20), "Neither onboarding nor the main app appeared")
             return
         }
         snap("01-onboarding-about")
