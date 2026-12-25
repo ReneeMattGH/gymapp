@@ -1,4 +1,4 @@
-// Generates the Forma app icon and platform assets from the in-app brand mark
+// Generates the Elha app icon and platform assets from the in-app brand mark
 // (arc + crossbar + dot, see src/components/ui/Brand.tsx) so the launcher icon
 // and splash match the product. Pure Node + zlib so it runs without image deps.
 import { deflateSync } from 'node:zlib';
@@ -196,4 +196,4 @@ writeFileSync(
 );
 writeFileSync(join(OUT, 'splash-icon.png'), render({ size: 1024, background: false, markScale: 0.6 }));
 
-console.log('Wrote Forma icon assets to assets/');
+console.log('Wrote Elha icon assets to assets/');

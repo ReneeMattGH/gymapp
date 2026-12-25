@@ -1,6 +1,6 @@
 # Elha
 
-Forma is a native iOS training app written in SwiftUI, backed by its own Node.js
+Elha is a native iOS training app written in SwiftUI, backed by its own Node.js
 + PostgreSQL service. Onboarding becomes a personal training plan; workouts run
 with a live rest timer and every set is recorded in an on-device SQLite database.
 Community — member discovery, connections, direct messages, posts, moderation —
@@ -12,7 +12,7 @@ The app is fully usable without a backend or account. Only Account and Community
 require the server, and both screens say so plainly rather than inventing members,
 posts, or email delivery.
 
-> Forma is training software, not medical care. It does not diagnose or treat
+> Elha is training software, not medical care. It does not diagnose or treat
 > injuries, and it tells the athlete to stop and seek a professional when they
 > report pain or dizziness.
 

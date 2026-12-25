@@ -51,7 +51,7 @@ export default function SetupScreen() {
             Setup required
           </Text>
         </View>
-        <Text variant="display">Connect Forma to your backend.</Text>
+        <Text variant="display">Connect Elha to your backend.</Text>
         <Text variant="body" color={colors.textSecondary}>
           The interface is ready, but accounts, saved plans, and the AI coach need a Supabase project and an OpenAI
           key on the server. Nothing is faked while you connect them.

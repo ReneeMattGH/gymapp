@@ -237,7 +237,7 @@ fun Wordmark(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         BrandMark(size = if (compact) 22.dp else 26.dp)
         Text(
-            "FORMA",
+            "ELHA",
             style = displayFont(if (compact) 13f else 15f, FontWeight.Bold).copy(letterSpacing = 3.sp),
             color = colors.text,
         )

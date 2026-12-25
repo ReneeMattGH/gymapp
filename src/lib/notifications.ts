@@ -123,7 +123,7 @@ export async function syncReminders(
       reason: permission === 'denied' ? 'denied' : 'error',
       message:
         permission === 'denied'
-          ? 'Notifications are turned off for Forma in your device settings.'
+          ? 'Notifications are turned off for Elha in your device settings.'
           : 'Notification permission has not been granted.',
     };
   }
@@ -144,7 +144,7 @@ export async function syncReminders(
       if (trainingDays.has(weekday)) {
         const title = planned ? `${planned.title} is ready` : 'Your workout is ready';
         const body = planned
-          ? `${planned.exercises.length} exercises · about ${planned.estimatedMinutes} min. Open Forma when you're ready.`
+          ? `${planned.exercises.length} exercises · about ${planned.estimatedMinutes} min. Open Elha when you're ready.`
           : 'Your planned workout is ready whenever you are.';
         ids.push(await scheduleWeekly({ weekday, hour, minute, title, body }));
       } else if (settings.restDayReminders) {

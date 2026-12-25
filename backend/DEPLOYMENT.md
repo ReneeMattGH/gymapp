@@ -1,4 +1,4 @@
-# Forma backend deployment
+# Elha backend deployment
 
 Status: **prepared, not deployed.** No cloud account, domain, or email provider
 credentials were available in this workspace, so nothing here has been created
@@ -84,7 +84,7 @@ Postgres schema and migrations. Only configuration and packaging were added.
    `backend/render.yaml`, and apply.
 3. Wait for Postgres to become available, then open `forma-api > Environment`
    and set:
-   - `MAIL_FROM` — e.g. `Forma <no-reply@yourdomain.com>` (domain must be
+   - `MAIL_FROM` — e.g. `Elha <no-reply@yourdomain.com>` (domain must be
      verified in Resend).
    - `RESEND_API_KEY` — from the Resend dashboard (`re_...`). Never commit it.
    - `PUBLIC_BASE_URL` — required; the service's public origin, e.g.
@@ -281,7 +281,7 @@ node backend/scripts/local-smtp-sink.mjs
 # 2. Backend on the app's Debug origin, with SMTP delivery enabled
 cd backend
 NODE_ENV=test PORT=8787 SMTP_URL=smtp://127.0.0.1:2525 \
-  MAIL_FROM='Forma <no-reply@forma.test>' AUTO_MIGRATE=true npx tsx src/index.ts
+  MAIL_FROM='Elha <no-reply@forma.test>' AUTO_MIGRATE=true npx tsx src/index.ts
 
 # 3. Focused UI test (onboarding, registration, delivered OTP, relaunch)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
@@ -325,10 +325,10 @@ SMTP).
 
 ## Email templates and throttling
 
-- Verification email: subject `Your Forma verification code`, plain text plus an
+- Verification email: subject `Your Elha verification code`, plain text plus an
   HTML version with the six-digit code, expiry and a single-use notice. Plain
   text always contains the code, so mail clients that block HTML still work.
-- Password reset email: subject `Reset your Forma password`, plain text plus an
+- Password reset email: subject `Reset your Elha password`, plain text plus an
   HTML button and fallback link using `APP_LINK_BASE` (default `forma://auth`).
 - Password reset links: 60-minute lifetime, single use, stored SHA-256 hashed,
   newest link invalidates older links, 60-second per-account email cooldown,
@@ -375,5 +375,5 @@ SMTP).
   handshake attempts by the instance count, which stays bounded by the 30
   failures/10 minutes per instance and the DB-backed auth route limits.
 - Secrets live only in Render's environment and in the Resend dashboard. The
-  mobile apps hold no email-provider key; they only call the Forma API.
+  mobile apps hold no email-provider key; they only call the Elha API.
 - HTTPS only in production; bearer tokens never appear in logs.

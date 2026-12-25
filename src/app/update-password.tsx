@@ -86,7 +86,7 @@ export default function UpdatePasswordScreen() {
     return (
       <AuthShell title="Password updated." subtitle="You can use your new password from now on." back={false}>
         <CheckCircle2 size={38} color={colors.accentText} />
-        <Button label="Continue to Forma" onPress={() => router.replace('/')} fullWidth />
+        <Button label="Continue to Elha" onPress={() => router.replace('/')} fullWidth />
       </AuthShell>
     );
   }

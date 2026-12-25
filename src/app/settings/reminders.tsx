@@ -130,7 +130,7 @@ function RemindersContent() {
           scheduledIds: [],
         });
         setScheduledCount(0);
-        setSuccess('Reminders are off. Forma removed its scheduled notifications from this device.');
+        setSuccess('Reminders are off. Elha removed its scheduled notifications from this device.');
         return;
       }
 
@@ -142,7 +142,7 @@ function RemindersContent() {
       if (state !== 'granted') {
         setError(
           state === 'denied'
-            ? 'Notifications are turned off for Forma in device settings. Turn them on, then try again.'
+            ? 'Notifications are turned off for Elha in device settings. Turn them on, then try again.'
             : 'Notification permission was not granted, so nothing was scheduled.',
         );
         return;
@@ -195,7 +195,7 @@ function RemindersContent() {
         setError('No reminders were scheduled. Check your selected days and try again.');
       } else {
         setSuccess(
-          `${result.count} local reminder${result.count === 1 ? '' : 's'} scheduled on this device. The operating system delivers them; Forma cannot guarantee delivery after the app is closed.`,
+          `${result.count} local reminder${result.count === 1 ? '' : 's'} scheduled on this device. The operating system delivers them; Elha cannot guarantee delivery after the app is closed.`,
         );
       }
     } catch (err) {
@@ -232,7 +232,7 @@ function RemindersContent() {
                 Not available in the browser
               </Text>
               <Text variant="caption" color={colors.warning} style={{ marginTop: 4 }}>
-                Browsers in this build cannot schedule system notifications, so Forma does not pretend to.
+                Browsers in this build cannot schedule system notifications, so Elha does not pretend to.
                 Install the iOS or Android app to turn on real local reminders.
               </Text>
             </View>
@@ -290,7 +290,7 @@ function RemindersContent() {
             <TriangleAlert size={18} color={colors.warning} />
             <View style={styles.flex}>
               <Text variant="caption" color={colors.warning}>
-                Notifications are blocked for Forma. Enable them in your device settings before scheduling.
+                Notifications are blocked for Elha. Enable them in your device settings before scheduling.
               </Text>
             </View>
           </View>
@@ -443,8 +443,8 @@ function RemindersContent() {
       <View style={styles.note}>
         <Info size={14} color={colors.textTertiary} />
         <Text variant="caption" color={colors.textTertiary} style={styles.flex}>
-          Saving replaces every Forma reminder previously scheduled. The system may delay notifications in
-          low-power mode. Forma only records what the operating system accepted.
+          Saving replaces every Elha reminder previously scheduled. The system may delay notifications in
+          low-power mode. Elha only records what the operating system accepted.
         </Text>
       </View>
     </Screen>

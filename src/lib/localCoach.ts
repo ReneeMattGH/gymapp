@@ -205,7 +205,7 @@ export function localCoachReply(message: string, context: LocalCoachContext): st
     ].join('\n');
   }
 
-  if (/(app|how do i|where do i|use forma)/i.test(text)) {
+  if (/(app|how do i|where do i|use elha)/i.test(text)) {
     return [
       'A quick tour:',
       '',

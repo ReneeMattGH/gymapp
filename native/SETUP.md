@@ -1,6 +1,6 @@
 # Elha — native iOS setup
 
-Forma is a fully native SwiftUI app with two independent data domains:
+Elha is a fully native SwiftUI app with two independent data domains:
 
 | Domain | Where it lives | Owned by |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ Forma is a fully native SwiftUI app with two independent data domains:
 | Account, sessions, Community (profiles, gyms, connections, messages, posts, moderation, notifications) | PostgreSQL behind the Node/TypeScript backend in `backend/` | The backend |
 
 There is no Supabase, no Expo/React Native runtime, and no third-party auth SDK in
-the shipping client. Signing in to a Forma account adds Community and account
+the shipping client. Signing in to an Elha account adds Community and account
 features; it never moves, merges, or rewrites on-device training data.
 
 A build with no backend URL is still a complete training app. Only the Account
@@ -226,7 +226,7 @@ the profile.
 ## 6. On-device data and offline behavior
 
 - SQLite through GRDB, WAL journal, foreign keys on, 5-second busy timeout.
-- **The SQLite file is not encrypted.** Forma does not use SQLCipher or a custom
+- **The SQLite file is not encrypted.** Elha does not use SQLCipher or a custom
   encryption layer. It relies on the iOS app sandbox and system data protection;
   anyone with the device passcode or an unlocked backup can read it. Do not
   describe local storage as encrypted.
@@ -239,7 +239,7 @@ the profile.
 ## 7. Apple Health
 
 Opt-in from Profile → Apple Health. Read-only access to workouts, active energy,
-steps, and heart rate. HealthKit does not reveal read authorization, so Forma
+steps, and heart rate. HealthKit does not reveal read authorization, so Elha
 reports what a fetch actually returned and labels the source. Nothing is written
 to Health, logged, or uploaded.
 

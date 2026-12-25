@@ -73,7 +73,7 @@ describe('auth API', () => {
   beforeEach(async () => {
     await pool.query('TRUNCATE users CASCADE');
     recordingMailer = new RecordingMailer();
-    silentMailer = createMailer({ from: 'Forma <no-reply@example.com>' });
+    silentMailer = createMailer({ from: 'Elha <no-reply@example.com>' });
     app = buildApp(recordingMailer);
   });
 
@@ -704,10 +704,10 @@ describe('auth API', () => {
       NODE_ENV: 'production',
       DATABASE_URL: baseConfig.databaseUrl,
       RESEND_API_KEY: 're_test',
-      MAIL_FROM: 'Forma <no-reply@forma.example>',
+      MAIL_FROM: 'Elha <no-reply@forma.example>',
       PUBLIC_BASE_URL: 'https://api.forma.example',
     });
-    assert.equal(valid.mailFrom, 'Forma <no-reply@forma.example>');
+    assert.equal(valid.mailFrom, 'Elha <no-reply@forma.example>');
   });
 
   it('throttles password reset emails and keeps only the newest link valid', async () => {
