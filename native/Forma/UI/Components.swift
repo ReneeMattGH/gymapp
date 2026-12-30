@@ -753,6 +753,7 @@ struct ProgressRing: View {
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
+                .opacity(progress > 0 ? 1 : 0)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: progress)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: appeared)
                 .onAppear { appeared = true }

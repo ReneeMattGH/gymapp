@@ -619,12 +619,14 @@ private fun CurrentExerciseCard(
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             SecondaryButton(
                 title = "Replace",
+                modifier = Modifier.weight(1f),
                 icon = "arrow.triangle.2.circlepath",
                 isDisabled = workout.status == WorkoutRunStatus.PAUSED,
                 onClick = { showReplace = true },
             )
             SecondaryButton(
                 title = "Skip",
+                modifier = Modifier.weight(1f),
                 icon = "forward.end",
                 isDisabled = workout.status == WorkoutRunStatus.PAUSED,
                 onClick = onConfirmSkip,

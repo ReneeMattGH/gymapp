@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -252,6 +253,7 @@ fun PrimaryButton(
         modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
+            .alpha(if (isDisabled) 0.45f else 1f)
             .clip(CircleShape)
             .background(formaAccentBrush())
             .formaClickable(enabled = !isDisabled && !isLoading, onClick = onClick)
@@ -259,17 +261,16 @@ fun PrimaryButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val contentAlpha = if (isDisabled) 0.45f else 1f
         if (isLoading) {
             CircularProgressIndicator(Modifier.size(18.dp), color = colors.accentInk, strokeWidth = 2.dp)
         } else if (icon != null) {
-            FormaIcon(icon, size = 16.dp, tint = colors.accentInk.copy(alpha = contentAlpha))
+            FormaIcon(icon, size = 16.dp, tint = colors.accentInk)
         }
         if (isLoading || icon != null) Spacer(Modifier.width(Spacing.sm))
         Text(
             title,
             style = bodyFont(16f, FontWeight.SemiBold),
-            color = colors.accentInk.copy(alpha = contentAlpha),
+            color = colors.accentInk,
         )
     }
 }
@@ -288,6 +289,7 @@ fun SecondaryButton(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .alpha(if (isDisabled) 0.45f else 1f)
             .clip(CircleShape)
             .background(colors.surface)
             .border(1.dp, if (destructive) colors.danger.copy(alpha = 0.3f) else colors.borderStrong, CircleShape)
@@ -297,12 +299,11 @@ fun SecondaryButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val tint = if (destructive) colors.danger else colors.text
-        val alpha = if (isDisabled) 0.45f else 1f
         if (icon != null) {
-            FormaIcon(icon, size = 15.dp, tint = tint.copy(alpha = alpha))
+            FormaIcon(icon, size = 15.dp, tint = tint)
             Spacer(Modifier.width(Spacing.sm))
         }
-        Text(title, style = bodyFont(14f, FontWeight.Medium), color = tint.copy(alpha = alpha))
+        Text(title, style = bodyFont(14f, FontWeight.Medium), color = tint)
     }
 }
 
@@ -727,7 +728,7 @@ fun ProgressRing(
                 size = Size(this.size.width - stroke, this.size.height - stroke),
                 style = Stroke(width = stroke),
             )
-            drawArc(
+            if (progress > 0) drawArc(
                 brush = Brush.sweepGradient(listOf(colors.accentText.copy(alpha = 0.7f), colors.accentText)),
                 startAngle = -90f,
                 sweepAngle = 360f * animated,
@@ -976,6 +977,14 @@ object FormaIcons {
         "gearshape" -> Icons.Rounded.Settings
         "shield.lefthalf.filled" -> Icons.Rounded.Security
         "app.badge" -> Icons.Rounded.Apps
+        "arrow.down" -> Icons.Rounded.ArrowDownward
+        "bubble.left" -> Icons.Rounded.ChatBubbleOutline
+        "bubble.left.and.bubble.right" -> Icons.Rounded.Forum
+        "hand.raised.fill" -> Icons.Rounded.PanTool
+        "mappin" -> Icons.Rounded.Place
+        "mappin.slash" -> Icons.Rounded.LocationOff
+        "pencil" -> Icons.Rounded.Edit
+        "person.2.slash" -> Icons.Rounded.PersonOff
         else -> Icons.Rounded.Circle
     }
 }
