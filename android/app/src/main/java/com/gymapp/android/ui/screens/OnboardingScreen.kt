@@ -682,6 +682,7 @@ private fun PreferencesStep(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(Radius.lg))
                 .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
                 .padding(Spacing.md)
                 .formaClickable(onClick = onOpenAvoid),
             verticalAlignment = Alignment.CenterVertically,
@@ -747,6 +748,7 @@ private fun PreferencesStep(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(Radius.lg))
                 .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
                 .padding(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),

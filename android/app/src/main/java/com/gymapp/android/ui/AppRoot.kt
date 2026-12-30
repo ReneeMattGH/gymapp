@@ -3,23 +3,20 @@ package com.gymapp.android.ui
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +47,8 @@ import com.gymapp.android.ui.components.BrandMark
 import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaBackground
 import com.gymapp.android.ui.components.FormaIcon
+import com.gymapp.android.ui.components.FormaTabBar
+import com.gymapp.android.ui.components.TabItem
 import com.gymapp.android.ui.components.PrimaryButton
 import com.gymapp.android.ui.components.Wordmark
 import com.gymapp.android.ui.components.formaClickable
@@ -204,6 +203,14 @@ private fun NavHostController.openTab(route: String) {
     }
 }
 
+private val TABS = listOf(
+    TabItem(Routes.HOME, "house", "Home"),
+    TabItem(Routes.WORKOUTS, "dumbbell", "Workouts"),
+    TabItem(Routes.COMMUNITY, "person.2", "Community"),
+    TabItem(Routes.PROGRESS, "chart.line.uptrend.xyaxis", "Progress"),
+    TabItem(Routes.PROFILE, "person.crop.circle", "Profile"),
+)
+
 @Composable
 private fun MainShell(
     model: FormaViewModel,
@@ -217,7 +224,12 @@ private fun MainShell(
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
-            NavHost(navController = navController, startDestination = Routes.HOME) {
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                enterTransition = { fadeIn(tween(220)) },
+                exitTransition = { fadeOut(tween(160)) },
+            ) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         model = model,
@@ -342,56 +354,10 @@ private fun MainShell(
         }
         if (showTabs) {
             FormaTabBar(
+                items = TABS,
                 selected = route ?: Routes.HOME,
                 onSelect = { navController.openTab(it) },
             )
-        }
-    }
-}
-
-@Composable
-private fun FormaTabBar(selected: String, onSelect: (String) -> Unit) {
-    val colors = FormaTheme.colors
-    val items = listOf(
-        Triple(Routes.HOME, "house", "Home"),
-        Triple(Routes.WORKOUTS, "dumbbell", "Workouts"),
-        Triple(Routes.COMMUNITY, "person.2", "Community"),
-        Triple(Routes.PROGRESS, "chart.line.uptrend.xyaxis", "Progress"),
-        Triple(Routes.PROFILE, "person.crop.circle", "Profile"),
-    )
-    Column {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(colors.background)
-                .navigationBarsPadding()
-                .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            items.forEach { (route, icon, label) ->
-                val active = selected == route
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .formaClickable { if (!active) onSelect(route) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    FormaIcon(
-                        icon,
-                        size = 19.dp,
-                        tint = if (active) colors.accentText else colors.textTertiary,
-                    )
-                    Text(
-                        label,
-                        style = bodyFont(10f, if (active) FontWeight.SemiBold else FontWeight.Medium),
-                        color = if (active) colors.accentText else colors.textTertiary,
-                    )
-                }
-            }
         }
     }
 }

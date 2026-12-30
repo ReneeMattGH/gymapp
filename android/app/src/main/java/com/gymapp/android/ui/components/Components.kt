@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -161,11 +163,11 @@ fun SectionHeader(title: String, actionLabel: String? = null, onAction: (() -> U
     val colors = FormaTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
-            title.uppercase(),
-            style = bodyFont(11f, FontWeight.SemiBold).copy(letterSpacing = 1.4.sp),
-            color = colors.textSecondary,
+            title,
+            style = displayFont(18f, FontWeight.SemiBold),
+            color = colors.text,
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
-        Spacer(Modifier.weight(1f))
         if (actionLabel != null && onAction != null) {
             Text(
                 actionLabel,
@@ -201,31 +203,23 @@ fun PageHeading(eyebrow: String? = null, title: String, subtitle: String? = null
 // MARK: - Brand
 
 @Composable
-fun BrandMark(size: Dp = 58.dp, color: Color = FormaTheme.colors.accentText) {
+fun BrandMark(size: Dp = 28.dp, color: Color = FormaTheme.colors.accentText) {
     Canvas(Modifier.size(size)) {
         val w = this.size.width
-        val h = this.size.height
-        val bar = w * 0.16f
-        val gap = w * 0.10f
-        // Three ascending bars forming the Forma mark.
-        drawRoundRect(
+        val line = w * 0.115f
+        val inset = line / 2f + w * 0.06f
+        drawArc(
             color = color,
-            topLeft = Offset(0f, h * 0.55f),
-            size = Size(bar, h * 0.45f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(bar / 2f),
+            startAngle = 38f,
+            sweepAngle = 304f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = Size(w - inset * 2f, w - inset * 2f),
+            style = Stroke(width = line, cap = StrokeCap.Round),
         )
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(bar + gap, h * 0.28f),
-            size = Size(bar, h * 0.72f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(bar / 2f),
-        )
-        drawRoundRect(
-            color = color.copy(alpha = 0.75f),
-            topLeft = Offset((bar + gap) * 2f, h * 0.06f),
-            size = Size(bar, h * 0.94f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(bar / 2f),
-        )
+        val barY = w * 0.52f
+        drawLine(color, Offset(w * 0.34f, barY), Offset(w * 0.66f, barY), line, StrokeCap.Round)
+        drawCircle(color, radius = w * 0.065f, center = Offset(w * 0.70f, barY))
     }
 }
 
@@ -257,8 +251,8 @@ fun PrimaryButton(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .heightIn(min = 54.dp)
+            .clip(CircleShape)
             .background(formaAccentBrush())
             .formaClickable(enabled = !isDisabled && !isLoading, onClick = onClick)
             .padding(horizontal = Spacing.lg),
@@ -274,7 +268,7 @@ fun PrimaryButton(
         if (isLoading || icon != null) Spacer(Modifier.width(Spacing.sm))
         Text(
             title,
-            style = bodyFont(15f, FontWeight.SemiBold),
+            style = bodyFont(16f, FontWeight.SemiBold),
             color = colors.accentInk.copy(alpha = contentAlpha),
         )
     }
@@ -293,10 +287,10 @@ fun SecondaryButton(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
-            .clip(RoundedCornerShape(Radius.md))
+            .heightIn(min = 48.dp)
+            .clip(CircleShape)
             .background(colors.surface)
-            .border(1.dp, if (destructive) colors.danger.copy(alpha = 0.3f) else colors.border, RoundedCornerShape(Radius.md))
+            .border(1.dp, if (destructive) colors.danger.copy(alpha = 0.3f) else colors.borderStrong, CircleShape)
             .formaClickable(enabled = !isDisabled, onClick = onClick)
             .padding(horizontal = Spacing.lg),
         horizontalArrangement = Arrangement.Center,
@@ -361,7 +355,7 @@ fun FormaChip(
             .background(if (selected) colors.accent else colors.surface)
             .border(1.dp, if (selected) Color.Transparent else colors.border, CircleShape)
             .formaClickable(enabled = !disabled, onClick = onClick)
-            .padding(horizontal = Spacing.lg, vertical = 9.dp),
+            .padding(horizontal = Spacing.lg, vertical = 11.dp),
     ) {
         Text(
             label,
@@ -415,13 +409,13 @@ fun FormaTextField(
         Row(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(Radius.sm))
+                .heightIn(min = 52.dp)
+                .clip(RoundedCornerShape(Radius.md))
                 .background(colors.input)
                 .border(
                     1.dp,
                     if (isInvalid) colors.danger else if (focused) colors.accentBorder else colors.border,
-                    RoundedCornerShape(Radius.sm),
+                    RoundedCornerShape(Radius.md),
                 )
                 .padding(start = Spacing.md, end = if (secure) Spacing.xs else Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
@@ -684,15 +678,15 @@ fun StatTile(value: String, label: String, detail: String? = null, accent: Boole
     Column(
         modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
+            .clip(RoundedCornerShape(Radius.lg))
             .background(colors.surface)
-            .border(1.dp, if (accent) colors.accentBorder else colors.border, RoundedCornerShape(Radius.md))
-            .padding(Spacing.md),
+            .border(1.dp, if (accent) colors.accentBorder else colors.border, RoundedCornerShape(Radius.lg))
+            .padding(Spacing.lg),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
             value,
-            style = displayFont(24f, FontWeight.Bold),
+            style = displayFont(28f, FontWeight.Bold),
             color = if (accent) colors.accentText else colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -715,11 +709,11 @@ fun ProgressRing(
     caption: String? = null,
 ) {
     val colors = FormaTheme.colors
-    val animated by animateFloatAsState(
-        targetValue = progress.coerceIn(0.001, 1.0).toFloat(),
-        animationSpec = tween(600),
-        label = "ring",
-    )
+    // Starts at zero so the ring fills in when it first appears. Compose
+    // already honours the system animator-duration (reduced motion) setting.
+    var target by remember { mutableStateOf(0.001f) }
+    LaunchedEffect(progress) { target = progress.coerceIn(0.001, 1.0).toFloat() }
+    val animated by animateFloatAsState(targetValue = target, animationSpec = tween(600), label = "ring")
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = lineWidth.toPx()

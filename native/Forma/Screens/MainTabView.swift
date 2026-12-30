@@ -8,32 +8,35 @@ struct MainTabView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.formaPalette) private var palette
     @State private var selection: AppTab = .home
+    @State private var keyboardVisible = false
+
+    /// Keeps the system `TabView` for per-tab state, with its bar replaced by
+    /// the floating pill bar shared in design with Android.
+    private func tab(_ content: some View, _ tag: AppTab) -> some View {
+        content
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !keyboardVisible {
+                    FormaTabBar(selection: $selection)
+                }
+            }
+            .toolbar(.hidden, for: .tabBar)
+            .tag(tag)
+    }
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeView(selection: $selection)
-                .tabItem { Label("Home", systemImage: "house") }
-                .tag(AppTab.home)
-
-            WorkoutsView()
-                .tabItem { Label("Workouts", systemImage: "dumbbell") }
-                .tag(AppTab.workouts)
-
-            CommunityRootView(isTabActive: selection == .community)
-                .tabItem { Label("Community", systemImage: "person.2") }
-                .tag(AppTab.community)
-
-            ProgressScreen()
-                .tabItem { Label("Progress", systemImage: "chart.line.uptrend.xyaxis") }
-                .tag(AppTab.progress)
-
-            ProfileView()
-                .tabItem { Label("Profile", systemImage: "person.crop.circle") }
-                .tag(AppTab.profile)
+            tab(HomeView(selection: $selection), .home)
+            tab(WorkoutsView(), .workouts)
+            tab(CommunityRootView(isTabActive: selection == .community), .community)
+            tab(ProgressScreen(), .progress)
+            tab(ProfileView(), .profile)
         }
-        .tint(palette.accentText)
-        .toolbarBackground(palette.background, for: .tabBar)
-        .toolbarBackground(.visible, for: .tabBar)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
         .onChange(of: model.pendingDeepLink, initial: true) { _, link in
             apply(link)
         }
@@ -400,26 +403,46 @@ struct HomeView: View {
                 }
             }
             Text(day.title)
-                .font(FormaFont.displayFont(27, weight: .bold))
+                .font(FormaFont.displayFont(32, weight: .bold))
                 .foregroundStyle(palette.text)
+                .fixedSize(horizontal: false, vertical: true)
             if !day.focus.isEmpty {
                 FlowLayout(spacing: 6, lineSpacing: 6) {
                     ForEach(day.focus, id: \.self) { muscle in
                         Text(muscle.label)
-                            .font(FormaFont.bodyFont(10.5, weight: .medium))
+                            .font(FormaFont.bodyFont(11, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
                             .background(palette.surfaceRaised, in: Capsule())
                     }
                 }
             }
-            HStack(spacing: Spacing.xl) {
+            HStack(spacing: 0) {
                 todayStat(value: "\(day.exercises.count)", label: "exercises")
                 todayStat(value: "\(day.exercises.reduce(0) { $0 + $1.sets })", label: "sets")
                 todayStat(value: "\(day.estimatedMinutes)", label: "minutes")
             }
-            .padding(.top, 2)
+            FormaDivider()
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                ForEach(Array(day.exercises.prefix(3).enumerated()), id: \.offset) { _, item in
+                    HStack {
+                        Text(model.exerciseName(item.exerciseId))
+                            .font(FormaFont.bodyFont(13, weight: .medium))
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                        Spacer(minLength: Spacing.sm)
+                        Text("\(item.sets) × \(item.repsMin)–\(item.repsMax)")
+                            .font(FormaFont.bodyFont(12))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+                if day.exercises.count > 3 {
+                    Text("+\(day.exercises.count - 3) more")
+                        .font(FormaFont.bodyFont(12))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
             PrimaryButton(
                 title: model.activeWorkout != nil ? "Resume workout" : "Start workout",
                 systemImage: "play.fill"
@@ -504,14 +527,16 @@ struct HomeView: View {
     }
 
     private func todayStat(value: String, label: String) -> some View {
-        HStack(spacing: 5) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(value)
-                .font(FormaFont.displayFont(17, weight: .semibold))
+                .font(FormaFont.displayFont(26, weight: .bold))
                 .foregroundStyle(palette.text)
             Text(label)
                 .font(FormaFont.bodyFont(11))
-                .foregroundStyle(palette.textTertiary)
+                .foregroundStyle(palette.textSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Week
@@ -521,26 +546,49 @@ struct HomeView: View {
             HStack(spacing: Spacing.lg) {
                 ProgressRing(
                     progress: Double(weekCount) / Double(weeklyTarget),
-                    size: 92,
-                    lineWidth: 9,
+                    size: 104,
+                    lineWidth: 11,
                     label: "\(weekCount)/\(weeklyTarget)",
                     caption: "this week"
                 )
-                VStack(alignment: .leading, spacing: Spacing.md) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Weekly rhythm")
-                            .font(FormaFont.displayFont(18, weight: .semibold))
-                            .foregroundStyle(palette.text)
-                        Text(weekCount >= weeklyTarget ? "Target hit — anything else is a bonus." : "\(weeklyTarget - weekCount) session\(weeklyTarget - weekCount == 1 ? "" : "s") to go.")
-                            .font(FormaFont.bodyFont(11.5))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Weekly rhythm")
+                        .font(FormaFont.displayFont(18, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                    Text(weekCount >= weeklyTarget ? "Target hit — anything else is a bonus." : "\(weeklyTarget - weekCount) session\(weeklyTarget - weekCount == 1 ? "" : "s") to go.")
+                        .font(FormaFont.bodyFont(12.5))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(TrainingStats.lastDaysCounts(model.sessions, days: 7), id: \.start) { day in
+                    let trained = day.value > 0
+                    VStack(spacing: 6) {
+                        ZStack {
+                            Circle().fill(trained ? palette.accent : palette.surfaceRaised)
+                            Circle().strokeBorder(trained ? palette.accent : palette.border, lineWidth: 1)
+                            if trained {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundStyle(palette.accentInk)
+                            }
+                        }
+                        .frame(width: 32, height: 32)
+                        Text(day.start.formatted(.dateTime.weekday(.narrow)))
+                            .font(FormaFont.bodyFont(10, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                     }
-                    HStack(spacing: Spacing.lg) {
-                        miniStat(value: "\(TrainingStats.currentStreak(model.sessions))", label: "day streak")
-                        miniStat(value: "\(model.completedSessions.count)", label: "total")
-                        miniStat(value: "\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", label: "reps")
-                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(day.start.formatted(.dateTime.weekday(.wide))), \(trained ? "trained" : "no session")")
                 }
+            }
+            FormaDivider()
+            HStack(spacing: 0) {
+                miniStat(value: "\(TrainingStats.currentStreak(model.sessions))", label: "day streak")
+                miniStat(value: "\(model.completedSessions.count)", label: "total")
+                miniStat(value: "\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", label: "reps")
             }
         }
     }
@@ -548,12 +596,14 @@ struct HomeView: View {
     private func miniStat(value: String, label: String) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(value)
-                .font(FormaFont.displayFont(17, weight: .semibold))
+                .font(FormaFont.displayFont(20, weight: .semibold))
                 .foregroundStyle(palette.text)
             Text(label)
-                .font(FormaFont.bodyFont(10))
-                .foregroundStyle(palette.textTertiary)
+                .font(FormaFont.bodyFont(11))
+                .foregroundStyle(palette.textSecondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Quick actions

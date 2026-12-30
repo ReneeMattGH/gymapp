@@ -27,6 +27,72 @@ struct FormaBackground: View {
     }
 }
 
+// MARK: - Navigation
+
+/// Floating pill navigation. Dimensions mirror `FormaTabBar` on Android.
+struct FormaTabBar: View {
+    @Binding var selection: AppTab
+
+    @Environment(\.formaPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var indicator
+
+    private static let items: [(tab: AppTab, icon: String, label: String)] = [
+        (.home, "house", "Home"),
+        (.workouts, "dumbbell", "Workouts"),
+        (.community, "person.2", "Community"),
+        (.progress, "chart.line.uptrend.xyaxis", "Progress"),
+        (.profile, "person.crop.circle", "Profile"),
+    ]
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.items, id: \.tab) { item in
+                let active = selection == item.tab
+                Button {
+                    guard !active else { return }
+                    Haptics.selection()
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.26)) { selection = item.tab }
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 18, weight: .medium))
+                            .frame(height: 20)
+                            .scaleEffect(active ? 1.08 : 1)
+                        Text(item.label)
+                            .font(FormaFont.bodyFont(10, weight: active ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(active ? palette.accentText : palette.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background {
+                        if active {
+                            Capsule()
+                                .fill(palette.accentSoft)
+                                .overlay { Capsule().strokeBorder(palette.accentBorder, lineWidth: 1) }
+                                .matchedGeometryEffect(id: "tab", in: indicator)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("tab.\(item.label)")
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(6)
+        .frame(height: 68)
+        .background(palette.surfaceRaised, in: Capsule())
+        .overlay { Capsule().strokeBorder(palette.borderStrong, lineWidth: 1) }
+        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+        .padding(.horizontal, Spacing.lg)
+        .padding(.vertical, Spacing.sm)
+        .frame(maxWidth: 620)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
 // MARK: - Surfaces
 
 struct FormaCard<Content: View>: View {
@@ -64,10 +130,10 @@ struct SectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title.uppercased())
-                .font(FormaFont.bodyFont(11, weight: .semibold))
-                .tracking(1.4)
-                .foregroundStyle(palette.textSecondary)
+            Text(title)
+                .font(FormaFont.displayFont(18, weight: .semibold))
+                .foregroundStyle(palette.text)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             if let action {
                 Button(action.label, action: action.action)
@@ -150,12 +216,12 @@ struct PrimaryButton: View {
                         .font(.system(size: 15, weight: .semibold))
                 }
                 Text(title)
-                    .font(FormaFont.bodyFont(15, weight: .semibold))
+                    .font(FormaFont.bodyFont(16, weight: .semibold))
             }
             .foregroundStyle(palette.accentInk)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 50)
-            .background(palette.accentGradient, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .frame(minHeight: 54)
+            .background(palette.accentGradient, in: Capsule())
         }
         .buttonStyle(PressableScaleStyle())
         .disabled(isDisabled || isLoading)
@@ -187,11 +253,11 @@ struct SecondaryButton: View {
             }
             .foregroundStyle(destructive ? palette.danger : palette.text)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 46)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+            .frame(minHeight: 48)
+            .background(palette.surface, in: Capsule())
             .overlay {
-                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                    .strokeBorder(destructive ? palette.danger.opacity(0.3) : palette.border, lineWidth: 1)
+                Capsule()
+                    .strokeBorder(destructive ? palette.danger.opacity(0.3) : palette.borderStrong, lineWidth: 1)
             }
         }
         .buttonStyle(PressableScaleStyle())
@@ -266,7 +332,7 @@ struct FormaChip: View {
                 .font(FormaFont.bodyFont(13, weight: .medium))
                 .foregroundStyle(selected ? palette.accentInk : palette.textSecondary)
                 .padding(.horizontal, Spacing.lg)
-                .padding(.vertical, 9)
+                .padding(.vertical, 11)
                 .background(
                     selected ? AnyShapeStyle(palette.accent) : AnyShapeStyle(palette.surface),
                     in: Capsule()
@@ -360,10 +426,10 @@ struct FormaTextField: View {
             }
             .padding(.leading, Spacing.md)
             .padding(.trailing, secure ? Spacing.xs : Spacing.md)
-            .frame(minHeight: 48)
-            .background(palette.input, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+            .frame(minHeight: 52)
+            .background(palette.input, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: Radius.sm, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
                     .strokeBorder(
                         isInvalid ? palette.danger : (focused ? palette.accentBorder : palette.border),
                         lineWidth: 1
@@ -626,7 +692,7 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(FormaFont.displayFont(24, weight: .bold))
+                .font(FormaFont.displayFont(28, weight: .bold))
                 .foregroundStyle(accent ? palette.accentText : palette.text)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
@@ -642,10 +708,10 @@ struct StatTile: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.md)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+        .padding(Spacing.lg)
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                 .strokeBorder(accent ? palette.accentBorder : palette.border, lineWidth: 1)
         }
     }
@@ -660,6 +726,7 @@ struct ProgressRing: View {
 
     @Environment(\.formaPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
 
     private var ringGradient: AngularGradient {
         AngularGradient(
@@ -680,13 +747,15 @@ struct ProgressRing: View {
             Circle()
                 .stroke(palette.surfaceRaised, lineWidth: lineWidth)
             Circle()
-                .trim(from: 0, to: max(0.001, min(1, progress)))
+                .trim(from: 0, to: appeared || reduceMotion ? max(0.001, min(1, progress)) : 0.001)
                 .stroke(
                     ringGradient,
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: progress)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.6), value: appeared)
+                .onAppear { appeared = true }
             VStack(spacing: 1) {
                 if let label {
                     Text(label)

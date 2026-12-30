@@ -323,6 +323,25 @@ struct ActiveWorkoutView: View {
                 SetDots(total: exercise.sets, completed: completed)
             }
 
+            ForEach(Array(workout.sets(for: exercise).enumerated()), id: \.offset) { index, set in
+                HStack(spacing: Spacing.sm) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.accentText)
+                    Text("Set \(index + 1)")
+                        .font(FormaFont.bodyFont(13, weight: .medium))
+                        .foregroundStyle(palette.text)
+                    Spacer(minLength: 0)
+                    Text("\(set.reps) reps" + (set.weightKg.map { " · \(Formatters.weight(kilograms: $0, units: model.units))" } ?? ""))
+                        .font(FormaFont.bodyFont(13, weight: .semibold))
+                        .foregroundStyle(palette.text)
+                }
+                .padding(.horizontal, Spacing.md)
+                .padding(.vertical, 10)
+                .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: Radius.sm, style: .continuous))
+                .accessibilityElement(children: .combine)
+            }
+
             if let rest = workout.rest, !isComplete || rest.exerciseId == exercise.exerciseId {
                 restCard(rest, duration: exercise.restSeconds)
             } else if isComplete {
@@ -422,8 +441,8 @@ struct ActiveWorkoutView: View {
         return HStack(spacing: Spacing.lg) {
             ProgressRing(
                 progress: Double(remaining) / Double(total),
-                size: 82,
-                lineWidth: 8,
+                size: 112,
+                lineWidth: 10,
                 label: Formatters.clock(remaining),
                 caption: rest.isPaused ? "paused" : "rest"
             )
@@ -477,49 +496,98 @@ struct ActiveWorkoutView: View {
     }
 
     private func inputRow(_ workout: ActiveWorkout, exercise: WorkoutExercise, nextSet: Int) -> some View {
-        HStack(spacing: Spacing.sm) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Reps")
-                    .font(FormaFont.bodyFont(11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                TextField("\(exercise.repsMax)", text: $repsText)
-                    .font(FormaFont.displayFont(22, weight: .semibold))
-                    .foregroundStyle(palette.text)
-                    .keyboardType(.numberPad)
-                    .focused($focusedField, equals: .reps)
-                    .multilineTextAlignment(.center)
-                    .frame(minHeight: 52)
-                    .frame(maxWidth: .infinity)
-                    .background(palette.input, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                            .strokeBorder(focusedField == .reps ? palette.accentBorder : palette.border, lineWidth: 1)
-                    }
-                    .accessibilityLabel("Reps completed")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Weight (\(model.units.abbreviation))")
-                    .font(FormaFont.bodyFont(11, weight: .medium))
-                    .foregroundStyle(palette.textSecondary)
-                TextField("Optional", text: $weightText)
-                    .font(FormaFont.displayFont(22, weight: .semibold))
-                    .foregroundStyle(palette.text)
-                    .keyboardType(.decimalPad)
-                    .focused($focusedField, equals: .weight)
-                    .multilineTextAlignment(.center)
-                    .frame(minHeight: 52)
-                    .frame(maxWidth: .infinity)
-                    .background(palette.input, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                            .strokeBorder(focusedField == .weight ? palette.accentBorder : palette.border, lineWidth: 1)
-                    }
-                    .accessibilityLabel("Weight in \(model.units.abbreviation)")
-            }
+        VStack(spacing: Spacing.md) {
+            setInput(
+                label: "Reps",
+                placeholder: "\(exercise.repsMax)",
+                text: $repsText,
+                field: .reps,
+                keyboard: .numberPad,
+                accessibility: "Reps completed",
+                stepName: "reps",
+                decrease: { stepReps(-1) },
+                increase: { stepReps(1) }
+            )
+            setInput(
+                label: "Weight (\(model.units.abbreviation))",
+                placeholder: "Optional",
+                text: $weightText,
+                field: .weight,
+                keyboard: .decimalPad,
+                accessibility: "Weight in \(model.units.abbreviation)",
+                stepName: "weight",
+                decrease: { stepWeight(-weightStep) },
+                increase: { stepWeight(weightStep) }
+            )
         }
         .onAppear {
             if repsText.isEmpty { repsText = "\(exercise.repsMax)" }
         }
+    }
+
+    private func setInput(
+        label: String,
+        placeholder: String,
+        text: Binding<String>,
+        field: Field,
+        keyboard: UIKeyboardType,
+        accessibility: String,
+        stepName: String,
+        decrease: @escaping () -> Void,
+        increase: @escaping () -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(FormaFont.bodyFont(12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+            HStack(spacing: Spacing.sm) {
+                stepButton("minus", label: "Decrease \(stepName)", action: decrease)
+                TextField(placeholder, text: text)
+                    .font(FormaFont.displayFont(30, weight: .bold))
+                    .foregroundStyle(palette.text)
+                    .keyboardType(keyboard)
+                    .focused($focusedField, equals: field)
+                    .multilineTextAlignment(.center)
+                    .frame(minHeight: 64)
+                    .frame(maxWidth: .infinity)
+                    .background(palette.input, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                            .strokeBorder(focusedField == field ? palette.accentBorder : palette.border, lineWidth: 1)
+                    }
+                    .accessibilityLabel(accessibility)
+                stepButton("plus", label: "Increase \(stepName)", action: increase)
+            }
+        }
+    }
+
+    private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(palette.text)
+                .frame(width: 64, height: 64)
+                .background(palette.surfaceRaised, in: Circle())
+                .overlay { Circle().strokeBorder(palette.borderStrong, lineWidth: 1) }
+        }
+        .buttonStyle(PressableScaleStyle())
+        .accessibilityLabel(label)
+    }
+
+    private var weightStep: Double { model.units == .kg ? 2.5 : 5 }
+
+    private func stepReps(_ delta: Int) {
+        repsText = "\(min(999, max(1, (Int(repsText) ?? 0) + delta)))"
+    }
+
+    private func stepWeight(_ delta: Double) {
+        let current = Double(weightText.replacingOccurrences(of: ",", with: "."))
+        if current == nil && delta < 0 { return }
+        let next = min(999, max(0, (current ?? 0) + delta))
+        weightText = next == next.rounded() ? "\(Int(next))" : String(format: "%.1f", next)
     }
 
     // MARK: - Next / warmup / picker

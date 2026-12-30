@@ -1,6 +1,7 @@
 package com.gymapp.android.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -38,7 +39,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -554,6 +558,31 @@ private fun CurrentExerciseCard(
             SetDots(total = exercise.sets, completed = completed)
         }
 
+        workout.setsFor(exercise).forEachIndexed { index, set ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.sm))
+                    .background(colors.accentSoft)
+                    .padding(horizontal = Spacing.md, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                FormaIcon("checkmark.circle.fill", size = 16.dp, tint = colors.accentText)
+                Text(
+                    "Set ${index + 1}",
+                    style = bodyFont(13f, FontWeight.Medium),
+                    color = colors.text,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    "${set.reps} reps" + (set.weightKg?.let { " · ${Formatters.weight(it, units)}" } ?: ""),
+                    style = bodyFont(13f, FontWeight.SemiBold),
+                    color = colors.text,
+                )
+            }
+        }
+
         val rest = workout.rest
         if (rest != null && (!isComplete || rest.exerciseId == exercise.exerciseId)) {
             RestCard(
@@ -665,8 +694,8 @@ private fun RestCard(
     ) {
         ProgressRing(
             progress = remaining.toDouble() / total,
-            size = 82.dp,
-            lineWidth = 8.dp,
+            size = 112.dp,
+            lineWidth = 10.dp,
             label = Formatters.clock(remaining),
             caption = if (rest.isPaused) "paused" else "rest",
         )
@@ -717,23 +746,36 @@ private fun InputRow(
     onRepsChange: (String) -> Unit,
     onWeightChange: (String) -> Unit,
 ) {
-    val colors = FormaTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    val weightStep = if (units == UnitSystem.KG) 2.5 else 5.0
+    fun stepReps(delta: Int) {
+        onRepsChange("${((repsText.toIntOrNull() ?: 0) + delta).coerceIn(1, 999)}")
+    }
+    fun stepWeight(delta: Double) {
+        val current = weightText.replace(",", ".").toDoubleOrNull()
+        if (current == null && delta < 0) return
+        val next = ((current ?: 0.0) + delta).coerceIn(0.0, 999.0)
+        onWeightChange(formatNumber(next))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         InputField(
             label = "Reps",
             value = repsText,
-            suffix = null,
+            placeholder = "0",
             keyboardType = KeyboardType.Number,
             onValueChange = onRepsChange,
-            modifier = Modifier.weight(1f),
+            stepName = "reps",
+            onDecrease = { stepReps(-1) },
+            onIncrease = { stepReps(1) },
         )
         InputField(
             label = "Weight (${units.abbreviation})",
             value = weightText,
-            suffix = "Optional",
+            placeholder = "Optional",
             keyboardType = KeyboardType.Decimal,
             onValueChange = onWeightChange,
-            modifier = Modifier.weight(1f),
+            stepName = "weight",
+            onDecrease = { stepWeight(-weightStep) },
+            onIncrease = { stepWeight(weightStep) },
         )
     }
 }
@@ -742,36 +784,59 @@ private fun InputRow(
 private fun InputField(
     label: String,
     value: String,
-    suffix: String?,
+    placeholder: String,
     keyboardType: KeyboardType,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
+    stepName: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
 ) {
     val colors = FormaTheme.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = bodyFont(11f, FontWeight.Medium), color = colors.textSecondary)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .clip(RoundedCornerShape(Radius.md))
-                .background(colors.input)
-                .border(1.dp, colors.border, RoundedCornerShape(Radius.md)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (value.isEmpty() && suffix != null) {
-                Text(suffix, style = displayFont(18f, FontWeight.SemiBold), color = colors.textTertiary)
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = bodyFont(12f, FontWeight.Medium), color = colors.textSecondary)
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+            SetStepButton("minus", "Decrease $stepName", onDecrease)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(64.dp)
+                    .clip(RoundedCornerShape(Radius.md))
+                    .background(colors.input)
+                    .border(1.dp, colors.border, RoundedCornerShape(Radius.md)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (value.isEmpty()) {
+                    Text(placeholder, style = displayFont(18f, FontWeight.SemiBold), color = colors.textTertiary)
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    textStyle = displayFont(30f, FontWeight.Bold).copy(color = colors.text, textAlign = TextAlign.Center),
+                    cursorBrush = SolidColor(colors.accentText),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
+                )
             }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                textStyle = displayFont(22f, FontWeight.SemiBold).copy(color = colors.text, textAlign = TextAlign.Center),
-                cursorBrush = SolidColor(colors.accentText),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            SetStepButton("plus", "Increase $stepName", onIncrease)
         }
+    }
+}
+
+@Composable
+private fun SetStepButton(icon: String, label: String, onClick: () -> Unit) {
+    val colors = FormaTheme.colors
+    Box(
+        Modifier
+            .size(64.dp)
+            .clip(CircleShape)
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.borderStrong, CircleShape)
+            .formaClickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        FormaIcon(icon, size = 22.dp, tint = colors.text)
     }
 }
 
@@ -817,6 +882,7 @@ private fun WarmupCard(steps: List<String>, expanded: Boolean, onToggle: () -> U
             .fillMaxWidth()
             .clip(RoundedCornerShape(Radius.md))
             .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(Radius.md))
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
@@ -980,9 +1046,17 @@ fun WorkoutSummaryScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
+        var appeared by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { appeared = true }
+        val badgeScale by animateFloatAsState(
+            if (appeared) 1f else 0.85f,
+            spring(dampingRatio = 0.72f, stiffness = 200f),
+            label = "badge",
+        )
         Box(
             Modifier
                 .padding(top = Spacing.xl)
+                .scale(badgeScale)
                 .size(76.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .background(colors.accentSoft)
