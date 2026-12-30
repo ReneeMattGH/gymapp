@@ -34,7 +34,7 @@ enum ExerciseService {
                 return false
             }
             if !filters.equipment.isEmpty,
-               !Set(exercise.equipment).isSubset(of: filters.equipment.union([.bodyweight])) {
+               !ExerciseSelectionEngine.isAvailable(exercise, equipment: Array(filters.equipment)) {
                 return false
             }
             guard !text.isEmpty else { return true }

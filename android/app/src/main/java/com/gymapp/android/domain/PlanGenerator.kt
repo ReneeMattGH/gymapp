@@ -69,7 +69,7 @@ object PlanGenerator {
     }
 
     fun equipmentAvailable(exercise: Exercise, equipment: List<Equipment>): Boolean =
-        exercise.equipment.all { it == Equipment.BODYWEIGHT || equipment.contains(it) }
+        com.gymapp.android.domain.programming.ExerciseSelectionEngine.isAvailable(exercise, equipment)
 
     data class RepRange(val min: Int, val max: Int, val rest: Int)
 

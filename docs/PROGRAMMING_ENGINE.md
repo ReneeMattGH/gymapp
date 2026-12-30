@@ -198,3 +198,45 @@ comes from `ProgrammeNarrative` and the stored plan, never from a model.
 * `KeychainStoreTests` fails on this machine with `errSecMissingEntitlement`
   (−34018) in the simulator; it is unrelated to programming and was already
   failing before this work.
+
+## 14. Version 4 (supersedes the sections above where they differ)
+
+Found by running the version 3 engine on the profiles in
+`shared/personalisation-profiles.json`:
+
+| Problem in version 3 | Version 4 |
+| --- | --- |
+| Holds, face pulls and carries filled main-lift slots | Never used as main lifts; holds are labelled as timed |
+| Bodyweight moves won ties over loadable lifts | Loadable lifts preferred for strength, muscle and general goals |
+| "A or B" equipment records required both | Any one is enough; load-only kit is optional |
+| Returning after a break changed nothing | Over 28 days since the last session: volume ×0.7, at most 3 sets, one more rep in reserve |
+| Low-consistency factor could never apply | Compared with selected training days once 3 weeks of history exist |
+| "Sore lower back" ignored | Barbell squat, Romanian and single-leg deadlift, kettlebell swing left out |
+| Secondary-muscle sets counted as a quarter | Counted as half, as section 4 states |
+| Beginners could get RIR 1 and 4 sets | RIR at least 2, at most 3 sets |
+| Secondary goal unused | Sets the prescription for accessory and isolation work |
+| Session estimate left out cool-down and transitions | 8 min warm-up + work + 1 min per change of exercise + 4 min cool-down; never above the chosen time |
+
+Next-load guidance (`ProgressionAdvisor`) is shown in the active workout: add one
+step only when every set at the top weight reached the top of the range.
+
+### What is evidence-informed and what is a heuristic
+
+* Evidence-informed principles: training each major muscle at least twice a
+  week, weekly set volume as the main driver of muscle gain, heavier loads and
+  longer rest for strength, stopping short of failure, progressive overload.
+  Starting points: ACSM position stand on progression models in resistance
+  training (Med Sci Sports Exerc, 2009); Schoenfeld, Ogborn and Krieger, dose-response
+  of weekly sets (J Sports Sci, 2017).
+* Heuristics chosen for this app and **not validated**: every numeric threshold
+  (volume ranges, the 28-day and 0.7 return rule, age factors, recovery limits,
+  selection scores, time estimate) and the limitation keyword lists.
+* None of this has been reviewed by a qualified coach or clinician.
+
+### Known gaps
+
+* No muscle-priority setting (for example "chest and back first").
+* "Returning" is only detected from in-app history; a new account cannot declare it.
+* No time-based prescription for holds.
+* The 60-exercise library limits home training: no row without a bench or bar,
+  little direct hamstring or calf work.

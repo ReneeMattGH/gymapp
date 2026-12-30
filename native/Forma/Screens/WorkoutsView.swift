@@ -126,7 +126,7 @@ struct WorkoutsView: View {
            let preferences = model.preferences,
            let plan = model.plan {
             let split = ProgrammeNarrative.splitSummary(profile: profile, preferences: preferences)
-            let summary = TrainingProfileSummary.make(profile: profile, preferences: preferences)
+            let summary = TrainingProfileSummary.make(profile: profile, preferences: preferences, sessions: model.sessions)
             let volume = VolumeModel.weeklyReport(
                 days: plan.days,
                 catalog: model.exercises.isEmpty ? ExerciseCatalog.all : model.exercises,

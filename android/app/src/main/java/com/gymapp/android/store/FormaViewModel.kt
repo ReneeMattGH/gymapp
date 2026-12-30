@@ -281,7 +281,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update {
                         it.copy(
                             isCompletingOnboarding = false,
-                            loadError = "The exercise library could not be loaded, so a plan could not be built.",
+                            loadError = "A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.",
                         )
                     }
                     return@launch
@@ -380,8 +380,8 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(isGeneratingPlan = true, planError = null) }
             val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises, state.sessions)
             if (next == null) {
-                _state.update { it.copy(isGeneratingPlan = false, planError = "The plan could not be generated.") }
-                onDone("The plan could not be generated.")
+                _state.update { it.copy(isGeneratingPlan = false, planError = "A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.") }
+                onDone("A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.")
                 return@launch
             }
             val issue = PlanValidator.firstError(PlanValidator.structureIssues(next, state.exercises))
@@ -402,7 +402,7 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
         val profile = state.profile ?: return onResult(null, "Finish onboarding first.")
         val preferences = state.preferences ?: return onResult(null, "Finish onboarding first.")
         val next = PlanGenerator.generateLocalPlan(state.userId, profile, preferences, state.exercises, state.sessions)
-            ?: return onResult(null, "The plan could not be generated.")
+            ?: return onResult(null, "A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.")
         val issue = PlanValidator.firstError(PlanValidator.structureIssues(next, state.exercises))
         if (issue != null) return onResult(null, issue)
         onResult(next, null)

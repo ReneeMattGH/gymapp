@@ -1,6 +1,6 @@
 {
   "_doc": "Canonical cross-platform fixtures for the programming engine. Both native/FormaTests/ProgrammeEngineTests.swift and android/app/src/test/java/com/gymapp/android/domain/ProgrammeEngineTest.kt read this file. Change it only together with docs/PROGRAMMING_ENGINE.md.",
-  "algorithmVersion": 3,
+  "algorithmVersion": 4,
   "scenarios": [
     {
       "name": "beginner-2-day-general",

@@ -34,7 +34,7 @@ object ExerciseService {
                 return@filter false
             }
             if (filters.equipment.isNotEmpty() &&
-                !exercise.equipment.all { it == Equipment.BODYWEIGHT || it in filters.equipment }
+                !com.gymapp.android.domain.programming.ExerciseSelectionEngine.isAvailable(exercise, filters.equipment.toList())
             ) {
                 return@filter false
             }

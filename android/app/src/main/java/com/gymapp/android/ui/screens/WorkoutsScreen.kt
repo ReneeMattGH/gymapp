@@ -125,7 +125,7 @@ fun WorkoutsScreen(
         val programmeProfile = state.profile
         val programmePreferences = state.preferences
         val programmeSummary = if (programmeProfile != null && programmePreferences != null) {
-            TrainingProfileSummary.make(programmeProfile, programmePreferences)
+            TrainingProfileSummary.make(programmeProfile, programmePreferences, state.sessions)
         } else {
             null
         }

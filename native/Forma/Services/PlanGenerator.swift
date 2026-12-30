@@ -92,7 +92,7 @@ enum PlanGenerator {
     }
 
     static func equipmentAvailable(_ exercise: Exercise, equipment: [Equipment]) -> Bool {
-        exercise.equipment.allSatisfy { $0 == .bodyweight || equipment.contains($0) }
+        ExerciseSelectionEngine.isAvailable(exercise, equipment: equipment)
     }
 
     static func repRange(_ goal: Goal, experience: Experience) -> (min: Int, max: Int, rest: Int) {

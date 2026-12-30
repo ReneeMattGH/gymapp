@@ -58,6 +58,7 @@ import com.gymapp.android.domain.UnitSystem
 import com.gymapp.android.domain.WorkoutExercise
 import com.gymapp.android.domain.WorkoutRunStatus
 import com.gymapp.android.domain.WorkoutSession
+import com.gymapp.android.domain.programming.ProgressionAdvisor
 import com.gymapp.android.store.FormaUiState
 import com.gymapp.android.store.FormaViewModel
 import com.gymapp.android.ui.components.CardStyle
@@ -289,6 +290,7 @@ fun ActiveWorkoutScreen(
             val exercise = workout.exercises.getOrNull(workout.currentExerciseIndex)
             if (exercise != null) {
                 CurrentExerciseCard(
+                    history = state.completedSessions,
                     workout = workout,
                     exercise = exercise,
                     detail = state.exercises.firstOrNull { it.id == exercise.exerciseId },
@@ -484,6 +486,7 @@ private fun ProgressStrip(workout: ActiveWorkout, now: Long) {
 
 @Composable
 private fun CurrentExerciseCard(
+    history: List<WorkoutSession>,
     workout: ActiveWorkout,
     exercise: WorkoutExercise,
     detail: Exercise?,
@@ -558,6 +561,9 @@ private fun CurrentExerciseCard(
             SetDots(total = exercise.sets, completed = completed)
         }
 
+        if (!isComplete) {
+            LoadAdvice(exercise = exercise, history = history, units = units)
+        }
         workout.setsFor(exercise).forEachIndexed { index, set ->
             Row(
                 Modifier
@@ -654,6 +660,27 @@ private fun CurrentExerciseCard(
             },
             onDismiss = { showReplace = false },
         )
+    }
+}
+
+/** Guidance only: the weight field is never raised automatically. */
+@Composable
+private fun LoadAdvice(exercise: WorkoutExercise, history: List<WorkoutSession>, units: UnitSystem) {
+    val colors = FormaTheme.colors
+    val step = if (units == UnitSystem.KG) 2.5 else 5 / 2.2046226218
+    val advice = ProgressionAdvisor.advice(
+        exercise.exerciseId, exercise.sets, exercise.repsMin, exercise.repsMax, history, step,
+    ) ?: return
+    val weight = Formatters.weight(advice.weightKg, units)
+    val message = when (advice.kind) {
+        ProgressionAdvisor.Kind.INCREASE -> "Every set reached the top of the range last time. Try $weight."
+        ProgressionAdvisor.Kind.ADD_REPS -> "Stay at $weight and add reps until every set reaches ${exercise.repsMax}."
+        ProgressionAdvisor.Kind.HOLD -> "Stay at $weight, or go a little lighter if form breaks."
+        ProgressionAdvisor.Kind.RETURNING -> "It has been a while. Start around $weight and build back."
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FormaIcon("chart.line.uptrend.xyaxis", size = 14.dp, tint = colors.accentText)
+        Text(message, style = bodyFont(12f), color = colors.textSecondary)
     }
 }
 

@@ -782,7 +782,7 @@ final class AppModel {
             preferences: nextPreferences,
             sessions: sessions
         ) else {
-            throw FormaError.message("The exercise library could not be loaded, so a plan could not be built.")
+            throw FormaError.message("A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.")
         }
         try await repo.savePlan(generated)
         plan = generated
@@ -866,7 +866,7 @@ final class AppModel {
             preferences: preferences,
             sessions: sessions
         ) else {
-            throw FormaError.message("The exercise library could not be loaded, so a plan could not be built.")
+            throw FormaError.message("A safe programme could not be built from these settings. Add equipment, allow more time or exclude fewer exercises.")
         }
         return plan
     }

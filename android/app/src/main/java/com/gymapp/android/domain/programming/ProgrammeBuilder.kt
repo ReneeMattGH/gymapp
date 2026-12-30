@@ -68,7 +68,7 @@ object ProgrammeValidator {
             val label = day.weekday?.let { "day $it" } ?: "day ${day.dayIndex + 1}"
             // A session shorter than the window is safe; filler sets are never
             // invented to fill a clock. Overrunning the window is the error.
-            if (day.estimatedMinutes > preferences.sessionMinutes + 15) {
+            if (day.estimatedMinutes > preferences.sessionMinutes + 5) {
                 issues.add(
                     PlanIssue(
                         PlanIssue.Severity.ERROR,
@@ -118,7 +118,7 @@ object ProgrammeValidator {
 }
 
 object ProgrammeEngine {
-    const val ALGORITHM_VERSION = 3
+    const val ALGORITHM_VERSION = 4
 
     private data class Chosen(
         val exercise: Exercise,
@@ -136,9 +136,7 @@ object ProgrammeEngine {
     ): GeneratedProgramme? {
         if (catalog.isEmpty()) return null
 
-        var summary = TrainingProfileSummary.make(profile, preferences)
-        val signals = TrainingHistoryAnalyzer.signals(sessions, null, profile, now)
-        summary = summary.copy(volumeFactor = summary.volumeFactor * TrainingHistoryAnalyzer.volumePenalty(signals))
+        val summary = TrainingProfileSummary.make(profile, preferences, sessions, now)
 
         var split = TrainingSplitSelector.select(summary)
         if (summary.goal == Goal.MOBILITY) {
@@ -155,7 +153,7 @@ object ProgrammeEngine {
             profile = profile,
             preferences = preferences,
             catalog = catalog,
-            recentUsage = recentExerciseIds(sessions),
+            recentUsage = recentExerciseIds(sessions, now),
         )
         for (group in ProgrammeGroups.training) {
             val target = VolumeModel.target(group, summary.programmingExperience, summary.goal, summary.volumeFactor)
@@ -197,16 +195,32 @@ object ProgrammeEngine {
                     usedToday = usedToday,
                     patternsToday = patternsToday,
                     groupsToday = groupsToday,
-                ) ?: ExerciseSelectionEngine.fallbackPick(context, usedToday) ?: return
+                ) ?: ExerciseSelectionEngine.fallbackPick(
+                    slot = slot,
+                    focus = blueprint.focus,
+                    context = context,
+                    usedToday = usedToday,
+                    // The weekly cap never leaves a scheduled day nearly empty.
+                    respectCaps = chosen.size >= 2,
+                ) ?: return
                 usedToday.add(exercise.id)
                 exercise.movementPattern?.let { patternsToday.add(it) }
                 exercise.primaryGroups.forEach { group -> groupsToday[group] = (groupsToday[group] ?: 0) + 1 }
-                val prescription = PrescriptionRules.prescription(
+                var prescription = PrescriptionRules.prescription(
                     role = slot.role,
                     group = slot.group,
-                    goal = if (kind == PlanKind.MOBILITY) Goal.MOBILITY else summary.goal,
+                    goal = if (kind == PlanKind.MOBILITY) Goal.MOBILITY else prescriptionGoal(summary, slot.role),
                     experience = summary.programmingExperience,
                 )
+                if (summary.programmingExperience == com.gymapp.android.domain.Experience.BEGINNER) {
+                    prescription = prescription.copy(rir = maxOf(prescription.rir, 2))
+                }
+                if (summary.isReturning) {
+                    prescription = prescription.copy(
+                        sets = minOf(prescription.sets, 3),
+                        rir = minOf(4, prescription.rir + 1),
+                    )
+                }
                 exercise.primaryGroups.forEach { group ->
                     context.weeklySets[group] = (context.weeklySets[group] ?: 0.0) + prescription.sets
                 }
@@ -220,6 +234,7 @@ object ProgrammeEngine {
                 take = { take(it) },
                 context = context,
                 targetMinutes = preferences.sessionMinutes,
+                summary = summary,
                 maximum = minOf(7, maxOf(3, minOf(slotPlan.first.size + 2, PrescriptionRules.maxExercises(summary.programmingExperience)))),
             )
             if (chosen.isEmpty()) return null
@@ -234,6 +249,8 @@ object ProgrammeEngine {
             val exercises = chosen.mapIndexed { position, item ->
                 val notes = when {
                     kind == PlanKind.MOBILITY -> "Move slowly and breathe. Hold or flow through a comfortable range."
+                    item.exercise.id in ExerciseShape.HOLDS ->
+                        "Timed hold: keep the position for 20–40 seconds each set and stop when form slips. Target ${item.prescription.rir} reps in reserve."
                     item.slot.role == SlotRole.CORE ->
                         "Stop the set when you cannot keep the position. Target ${item.prescription.rir} reps in reserve."
                     else ->
@@ -319,11 +336,14 @@ object ProgrammeEngine {
                     4 -> if (variant % 2 == 0) listOf(squat, hinge, push, pull) else listOf(pull, squat, push, hinge)
                     else -> if (variant % 2 == 0) listOf(squat, hinge, push, pull, core) else listOf(pull, squat, push, hinge, core)
                 }
-                essential to listOf(
+                // Rotate which extra comes first so none is always crowded out.
+                val extras = listOf(
                     slot(MuscleGroup.SHOULDERS, MovementPattern.VERTICAL_PUSH, SlotRole.ACCESSORY),
                     slot(MuscleGroup.ARMS, null, SlotRole.ISOLATION),
                     slot(MuscleGroup.CALVES, MovementPattern.PLANTAR_FLEXION, SlotRole.ISOLATION),
                 )
+                val shift = variant % extras.size
+                essential to extras.drop(shift) + extras.take(shift)
             }
             PlanKind.UPPER -> {
                 val push = slot(MuscleGroup.CHEST, MovementPattern.HORIZONTAL_PUSH, SlotRole.PRIMARY_COMPOUND)
@@ -337,10 +357,11 @@ object ProgrammeEngine {
                     4 -> listOf(push, vPull, hPull, vPush)
                     else -> listOf(push, vPull, hPull, vPush, core)
                 }
-                essential to listOf(
+                val extras = listOf(
                     slot(MuscleGroup.SHOULDERS, MovementPattern.SHOULDER_ABDUCTION, SlotRole.ISOLATION),
                     slot(MuscleGroup.ARMS, null, SlotRole.ISOLATION),
                 )
+                essential to if (variant % 2 == 0) extras else extras.reversed()
             }
             PlanKind.LOWER, PlanKind.LEGS -> {
                 val squat = slot(MuscleGroup.QUADS, MovementPattern.SQUAT, SlotRole.PRIMARY_COMPOUND)
@@ -399,12 +420,13 @@ object ProgrammeEngine {
         take: (SessionSlot) -> Unit,
         context: SelectionContext,
         targetMinutes: Int,
+        summary: TrainingProfileSummary,
         maximum: Int,
     ) {
         fun total() = PrescriptionRules.estimatedMinutes(chosen.map { it.prescription })
 
         var extraIndex = 0
-        while (total() < targetMinutes - 12 && extraIndex < extras.size && chosen.size < maximum) {
+        while (total() < targetMinutes - 8 && extraIndex < extras.size && chosen.size < maximum) {
             val before = chosen.size
             take(extras[extraIndex])
             extraIndex += 1
@@ -412,9 +434,10 @@ object ProgrammeEngine {
         }
 
         var guardCount = 0
-        while (total() < targetMinutes - 12 && guardCount < 8) {
+        val fillerCap = if (summary.programmingExperience == com.gymapp.android.domain.Experience.BEGINNER) 3 else 4
+        while (!summary.isReturning && total() < targetMinutes - 8 && guardCount < 8) {
             val index = chosen.indexOfFirst {
-                if (!ExerciseShape.isCompound(it.exercise) || it.prescription.sets >= 4) return@indexOfFirst false
+                if (!ExerciseShape.isCompound(it.exercise) || it.prescription.sets >= fillerCap) return@indexOfFirst false
                 // Extra sets must respect the same weekly cap as exercise choice.
                 it.exercise.primaryGroups.all {
                     (context.weeklySets[it] ?: 0.0) < (context.volumeCaps[it] ?: Double.MAX_VALUE)
@@ -429,13 +452,18 @@ object ProgrammeEngine {
         }
 
         guardCount = 0
-        while (total() > targetMinutes + 10 && guardCount < 8) {
-            if (chosen.size > 3) {
-                chosen.removeAt(chosen.lastIndex)
-            } else {
-                val index = chosen.indexOfLast { it.slot.role != SlotRole.PRIMARY_COMPOUND && it.prescription.sets > 2 }
-                if (index < 0) break
-                chosen[index].prescription = chosen[index].prescription.copy(sets = chosen[index].prescription.sets - 1)
+        fun dropSet(index: Int) {
+            chosen[index].prescription = chosen[index].prescription.copy(sets = chosen[index].prescription.sets - 1)
+        }
+        while (total() > targetMinutes && guardCount < 24) {
+            val accessory = chosen.indexOfLast { it.slot.role != SlotRole.PRIMARY_COMPOUND && it.prescription.sets > 2 }
+            val any = chosen.indexOfLast { it.prescription.sets > 2 }
+            when {
+                chosen.size > 4 -> chosen.removeAt(chosen.lastIndex)
+                accessory >= 0 -> dropSet(accessory)
+                any >= 0 -> dropSet(any)
+                chosen.size > 2 -> chosen.removeAt(chosen.lastIndex)
+                else -> break
             }
             guardCount += 1
         }
@@ -465,10 +493,19 @@ object ProgrammeEngine {
         return result.sortedBy { it.programmeOrder }.take(limit)
     }
 
-    private fun recentExerciseIds(sessions: List<WorkoutSession>): Set<String> = sessions
-        .filter { it.isCompleted }
-        .sortedByDescending { it.endedAt ?: it.startedAt }
-        .take(2)
+    /** Accessory and isolation slots may follow the secondary goal; main lifts never do. */
+    private fun prescriptionGoal(summary: TrainingProfileSummary, role: SlotRole): Goal {
+        val secondary = summary.secondaryGoal
+        val eligible = setOf(Goal.STRENGTH, Goal.MUSCLE, Goal.ENDURANCE, Goal.ATHLETIC)
+        return if ((role == SlotRole.ACCESSORY || role == SlotRole.ISOLATION) && secondary != null && secondary in eligible) {
+            secondary
+        } else {
+            summary.goal
+        }
+    }
+
+    private fun recentExerciseIds(sessions: List<WorkoutSession>, now: Long): Set<String> = sessions
+        .filter { it.isCompleted && (it.endedAt ?: it.startedAt) >= now - 28 * 86_400_000L }
         .flatMap { session -> session.sets.filter { !it.isWarmupSet }.map { it.exerciseId } }
         .toSet()
 

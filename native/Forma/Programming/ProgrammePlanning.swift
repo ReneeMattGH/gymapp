@@ -90,6 +90,43 @@ enum ProgressionPlanner {
     }
 }
 
+/// Next-load guidance for one exercise, from the last session that included it.
+/// Double progression: add weight only after every set reaches the top of the range.
+enum ProgressionAdvisor {
+    enum Kind: String, Sendable { case increase, addReps, hold, returning }
+
+    struct Advice: Equatable, Sendable {
+        var kind: Kind
+        var weightKg: Double
+    }
+
+    static func advice(
+        exerciseId: String,
+        sets: Int,
+        repsMin: Int,
+        repsMax: Int,
+        sessions: [WorkoutSession],
+        incrementKg: Double,
+        now: Date = Date()
+    ) -> Advice? {
+        let latest = sessions.filter(\.isCompleted)
+            .sorted { $0.startedAt > $1.startedAt }
+            .lazy
+            .map { session in
+                (session, session.sets.filter { $0.exerciseId == exerciseId && !$0.isWarmupSet && ($0.weightKg ?? 0) > 0 })
+            }
+            .first { !$0.1.isEmpty }
+        guard let latest, let top = latest.1.compactMap(\.weightKg).max() else { return nil }
+        if now.timeIntervalSince(latest.0.startedAt) > 28 * 86_400 {
+            return Advice(kind: .returning, weightKg: max(incrementKg, (top * 0.9 / incrementKg).rounded(.down) * incrementKg))
+        }
+        let working = latest.1.filter { $0.weightKg == top }
+        if working.contains(where: { $0.reps < repsMin }) { return Advice(kind: .hold, weightKg: top) }
+        let earnedIt = working.count >= sets && working.allSatisfy { $0.reps >= repsMax && ($0.rir ?? 1) >= 1 }
+        return earnedIt ? Advice(kind: .increase, weightKg: top + incrementKg) : Advice(kind: .addReps, weightKg: top)
+    }
+}
+
 // MARK: - Stage 12: adaptation from real training data
 
 struct TrainingSignals: Equatable, Sendable {
@@ -124,7 +161,33 @@ struct TrainingAdaptation: Equatable, Sendable {
 }
 
 enum TrainingHistoryAnalyzer {
-    static func reportedUnavailable(in profile: Profile) -> Set<String> { [] }
+    /// Exercises left out for a recorded limitation. A deliberately small,
+    /// conservative heuristic that needs expert review; it diagnoses nothing.
+    static func reportedUnavailable(in profile: Profile) -> Set<String> {
+        guard let text = profile.limitations?.lowercased(),
+              ExerciseSelectionEngine.describesProblem(text),
+              text.contains("lower back") || text.contains("back pain") || text.contains("spine") || text.contains("disc")
+        else { return [] }
+        return ["barbell-back-squat", "romanian-deadlift", "single-leg-rdl", "kettlebell-swing"]
+    }
+
+    struct History: Equatable, Sendable {
+        var isReturning = false
+        var isInconsistent = false
+    }
+
+    /// What recorded sessions say about readiness. No history means no signal.
+    static func history(sessions: [WorkoutSession], trainingDays: Int, now: Date) -> History {
+        let dates = sessions.filter(\.isCompleted).map { $0.endedAt ?? $0.startedAt }
+        guard let latest = dates.max(), let earliest = dates.min() else { return History() }
+        let day: TimeInterval = 86_400
+        if now.timeIntervalSince(latest) > 28 * day { return History(isReturning: true) }
+        let recent = dates.filter { now.timeIntervalSince($0) <= 28 * day }.count
+        // Only judge consistency once there are three weeks of records.
+        let inconsistent = now.timeIntervalSince(earliest) >= 21 * day && recent >= 4
+            && Double(recent) / Double(trainingDays * 4) < 0.6
+        return History(isInconsistent: inconsistent)
+    }
 
     static func signals(
         sessions: [WorkoutSession],
@@ -317,7 +380,7 @@ enum ProgrammeValidator {
             let label = day.weekday.map { "day \($0)" } ?? "day \(day.dayIndex + 1)"
             // A session shorter than the window is safe; filler sets are never
             // invented to fill a clock. Overrunning the window is the error.
-            if day.estimatedMinutes > preferences.sessionMinutes + 15 {
+            if day.estimatedMinutes > preferences.sessionMinutes + 5 {
                 issues.append(.init(severity: .error, message: "The session on \(label) does not fit your \(preferences.sessionMinutes)-minute window."))
             }
             if day.exercises.count > 7 {

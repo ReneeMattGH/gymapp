@@ -70,7 +70,8 @@ data class MuscleVolume(
     val targetMin: Double,
     val targetMax: Double,
 ) {
-    val total: Double get() = direct + indirect * 0.5
+    /** `indirect` is already weighted at half a set per secondary contribution. */
+    val total: Double get() = direct + indirect
     val isDeficient: Boolean get() = total < targetMin
     val isExcessive: Boolean get() = total > targetMax
 }
@@ -120,6 +121,23 @@ val MuscleGroup.programmeOrder: Int
     get() = ProgrammeGroups.training.indexOf(this).let { if (it < 0) 99 else it }
 
 object ExerciseShape {
+    /** The library marks these as compound, but they are not loaded lifts. */
+    val HOLDS = setOf("plank", "side-plank", "hollow-hold", "wall-sit")
+    private val CARRIES = setOf("farmer-carry")
+    private val NOT_MAIN_LIFTS = HOLDS + CARRIES + setOf("face-pull", "pallof-press", "mountain-climber")
+
+    fun suits(exercise: Exercise, role: SlotRole): Boolean = when (role) {
+        SlotRole.PRIMARY_COMPOUND, SlotRole.SECONDARY_COMPOUND -> exercise.id !in NOT_MAIN_LIFTS
+        SlotRole.ACCESSORY, SlotRole.ISOLATION -> exercise.id !in HOLDS && exercise.id !in CARRIES
+        SlotRole.CORE -> true
+    }
+
+    /** Resistance can be added in small steps. */
+    fun isLoadable(exercise: Exercise): Boolean = exercise.equipment.any {
+        it == Equipment.BARBELL || it == Equipment.DUMBBELLS || it == Equipment.MACHINE ||
+            it == Equipment.CABLE || it == Equipment.KETTLEBELL
+    }
+
     fun isCompound(exercise: Exercise): Boolean {
         exercise.compoundClass?.let { return it == com.gymapp.android.domain.CompoundClass.COMPOUND }
         if (exercise.primaryMuscles.size > 1) return true
@@ -158,9 +176,16 @@ data class TrainingProfileSummary(
     val volumeFactor: Double,
     val maxDifficulty: Difficulty,
     val supervisionNote: String?,
+    /** Recorded history ends more than four weeks ago. */
+    val isReturning: Boolean = false,
 ) {
     companion object {
-        fun make(profile: Profile, preferences: Preferences): TrainingProfileSummary {
+        fun make(
+            profile: Profile,
+            preferences: Preferences,
+            sessions: List<WorkoutSession> = emptyList(),
+            now: Long = System.currentTimeMillis(),
+        ): TrainingProfileSummary {
             val goal = profile.goals.firstOrNull() ?: Goal.GENERAL
             val secondary = profile.secondaryGoals?.firstOrNull()
             var experience = profile.experience
@@ -185,12 +210,26 @@ data class TrainingProfileSummary(
             val limitations = profile.limitations?.trim().orEmpty()
             if (limitations.isNotEmpty()) {
                 if (experience == Experience.ADVANCED) experience = Experience.INTERMEDIATE
-                note = note ?: "Exercises are limited to conservative choices while a movement limitation is recorded. Stop any movement that causes pain."
+                val filtered = ExerciseSelectionEngine.limitationExclusions(limitations).isNotEmpty() ||
+                    TrainingHistoryAnalyzer.reportedUnavailable(profile).isNotEmpty()
+                note = note ?: if (filtered) {
+                    "Some movements are left out because of your recorded limitation. This is not a medical assessment. Stop anything that hurts and see a qualified professional."
+                } else {
+                    "Elha could not filter exercises automatically for your recorded limitation. Add the movements to skip in your training profile and ask a qualified professional what is safe."
+                }
             }
 
             val selected = preferences.workoutDays.filter { it in 1..7 }
             val days = (if (selected.isEmpty()) 3 else selected.size).coerceIn(1, 7)
             val weekdays = PlanGenerator.normaliseWeekdays(preferences.workoutDays, days)
+
+            val history = TrainingHistoryAnalyzer.history(sessions, days, now)
+            if (history.isReturning) {
+                factor *= 0.7
+                note = note ?: "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+            } else if (history.isInconsistent) {
+                factor *= 0.85
+            }
             val maxDifficulty = when (experience) {
                 Experience.BEGINNER -> Difficulty.BEGINNER
                 Experience.INTERMEDIATE -> Difficulty.INTERMEDIATE
@@ -206,6 +245,7 @@ data class TrainingProfileSummary(
                 volumeFactor = factor,
                 maxDifficulty = maxDifficulty,
                 supervisionNote = note,
+                isReturning = history.isReturning,
             )
         }
     }
@@ -439,7 +479,7 @@ class SelectionContext(
     val recentUsage: Set<String> = emptySet(),
 ) {
     val weekUsage: MutableMap<String, Int> = mutableMapOf()
-    val avoided: Set<String> = preferences.avoidExercises.toSet()
+    val avoided: Set<String> = preferences.avoidExercises.toSet() + TrainingHistoryAnalyzer.reportedUnavailable(profile)
     /** Weekly direct-set caps per muscle group, from the volume model. */
     val volumeCaps: MutableMap<MuscleGroup, Double> = mutableMapOf()
     val weeklySets: MutableMap<MuscleGroup, Double> = mutableMapOf()
@@ -452,14 +492,40 @@ object ExerciseSelectionEngine {
         Experience.ADVANCED -> setOf(Difficulty.BEGINNER, Difficulty.INTERMEDIATE, Difficulty.ADVANCED)
     }
 
-    fun isAvailable(exercise: Exercise, equipment: List<Equipment>): Boolean =
-        exercise.equipment.all { it == Equipment.BODYWEIGHT || equipment.contains(it) }
+    /** Records whose equipment list means "any one of these". */
+    private val ANY_EQUIPMENT = setOf(
+        "goblet-squat", "romanian-deadlift", "face-pull", "pallof-press",
+        "lat-pulldown", "seated-cable-row", "farmer-carry",
+    )
+
+    /** Listed equipment that only adds load or comfort and is not required. */
+    private val OPTIONAL_EQUIPMENT: Map<String, Set<Equipment>> = mapOf(
+        "split-squat" to setOf(Equipment.DUMBBELLS),
+        "walking-lunge" to setOf(Equipment.DUMBBELLS),
+        "standing-calf-raise" to setOf(Equipment.DUMBBELLS),
+        "step-up" to setOf(Equipment.DUMBBELLS),
+        "hip-thrust" to setOf(Equipment.BARBELL),
+        "glute-bridge" to setOf(Equipment.BENCH),
+    )
+
+    fun isAvailable(exercise: Exercise, equipment: List<Equipment>): Boolean {
+        val optional = OPTIONAL_EQUIPMENT[exercise.id].orEmpty()
+        val required = exercise.equipment.filter { it != Equipment.BODYWEIGHT && it !in optional }
+        return if (exercise.id in ANY_EQUIPMENT) {
+            required.isEmpty() || required.any { it in equipment }
+        } else {
+            required.all { it in equipment }
+        }
+    }
+
+    fun describesProblem(text: String): Boolean = listOf(
+        "pain", "injur", "hurt", "operat", "surgery", "sore", "discomfort", "strain", "sprain", "torn", "tear", "arthritis",
+    ).any { text.contains(it) }
 
     fun limitationExclusions(limitations: String?): Set<MovementPattern> {
         val text = limitations?.lowercase().orEmpty()
         if (text.isEmpty()) return emptySet()
-        val mentionsPain = listOf("pain", "injur", "hurt", "operat", "surgery").any { text.contains(it) }
-        if (!mentionsPain) return emptySet()
+        if (!describesProblem(text)) return emptySet()
         val excluded = mutableSetOf<MovementPattern>()
         if (text.contains("knee")) excluded.add(MovementPattern.JUMP)
         if (text.contains("shoulder")) excluded.add(MovementPattern.VERTICAL_PUSH)
@@ -492,6 +558,7 @@ object ExerciseSelectionEngine {
             if (usedToday.contains(exercise.id)) return false
             exercise.movementPattern?.let { if (excludedPatterns.contains(it)) return false }
             if (category == ExerciseCategory.MOBILITY) return true
+            if (!ExerciseShape.suits(exercise, slot.role)) return false
             // Volume guard: never stack a muscle group far past its weekly cap.
             for (primary in exercise.primaryGroups) {
                 val projected = context.weeklySets[primary] ?: 0.0
@@ -532,7 +599,17 @@ object ExerciseSelectionEngine {
             if (context.preferences.preferredExercises?.contains(exercise.id) == true) value += 20
             val weekCount = context.weekUsage[exercise.id] ?: 0
             value -= weekCount * 22
-            if (context.recentUsage.contains(exercise.id)) value -= 12
+            // Keep the lifts already being trained so progress can be measured.
+            if (context.recentUsage.contains(exercise.id)) value += 18
+            val mainLift = slot.role == SlotRole.PRIMARY_COMPOUND || slot.role == SlotRole.SECONDARY_COMPOUND
+            if (mainLift && (goal == Goal.STRENGTH || goal == Goal.MUSCLE || goal == Goal.GENERAL) &&
+                ExerciseShape.isLoadable(exercise)
+            ) {
+                value += if (context.summary.programmingExperience == Experience.BEGINNER) 10 else 20
+                if (goal == Goal.STRENGTH && Equipment.BARBELL in exercise.equipment) value += 8
+            }
+            if (exercise.id in ExerciseShape.HOLDS) value -= 30
+            context.summary.secondaryGoal?.let { if (exercise.supportedGoals.contains(it)) value += 4 }
             exercise.movementPattern?.let { if (patternsToday.contains(it)) value -= 40 }
             if (exercise.primaryGroups.any { (groupsToday[it] ?: 0) >= 2 }) value -= 12
             if (exercise.primaryGroups.contains(MuscleGroup.CORE) && groupsToday.containsKey(MuscleGroup.CORE)) value -= 35
@@ -550,13 +627,25 @@ object ExerciseSelectionEngine {
     }
 
     /** Last-resort choice when no exercise matches a slot's group and pattern. */
-    fun fallbackPick(context: SelectionContext, usedToday: Set<String>): Exercise? {
+    fun fallbackPick(
+        slot: SessionSlot,
+        focus: List<MuscleGroup>,
+        context: SelectionContext,
+        usedToday: Set<String>,
+        respectCaps: Boolean,
+    ): Exercise? {
+        val mobility = slot.pattern == MovementPattern.MOBILITY
         val allowed = allowedDifficulties(context.summary.programmingExperience)
         val excluded = limitationExclusions(context.profile.limitations)
         return context.catalog
             .filter { exercise ->
                 exercise.isActive &&
-                    exercise.category == ExerciseCategory.STRENGTH &&
+                    exercise.category == (if (mobility) ExerciseCategory.MOBILITY else ExerciseCategory.STRENGTH) &&
+                    (mobility || exercise.primaryGroups.any { it in focus }) &&
+                    ExerciseShape.suits(exercise, slot.role) &&
+                    (!respectCaps || mobility || exercise.primaryGroups.all {
+                        (context.weeklySets[it] ?: 0.0) + 2 < (context.volumeCaps[it] ?: Double.MAX_VALUE)
+                    }) &&
                     allowed.contains(exercise.difficulty) &&
                     isAvailable(exercise, context.preferences.equipment) &&
                     !context.avoided.contains(exercise.id) &&
@@ -683,7 +772,8 @@ object PrescriptionRules {
             val perSet = maxOf(20, item.repsMax * 3) + item.restSeconds
             item.sets * perSet - item.restSeconds
         }
-        val seconds = 480 + work
+        // Warm-up, transitions between exercises and cool-down all take time.
+        val seconds = 480 + work + 60 * maxOf(0, exercises.size - 1) + 240
         return maxOf(10, Math.round(seconds / 60.0).toInt())
     }
 }
@@ -852,6 +942,43 @@ object ProgressionPlanner {
     }
 }
 
+/**
+ * Next-load guidance for one exercise, from the last session that included it.
+ * Double progression: add weight only after every set reaches the top of the range.
+ */
+object ProgressionAdvisor {
+    enum class Kind { INCREASE, ADD_REPS, HOLD, RETURNING }
+
+    data class Advice(val kind: Kind, val weightKg: Double)
+
+    fun advice(
+        exerciseId: String,
+        sets: Int,
+        repsMin: Int,
+        repsMax: Int,
+        sessions: List<WorkoutSession>,
+        incrementKg: Double,
+        now: Long = System.currentTimeMillis(),
+    ): Advice? {
+        val latest = sessions.filter { it.isCompleted }
+            .sortedByDescending { it.startedAt }
+            .asSequence()
+            .map { session ->
+                session to session.sets.filter { it.exerciseId == exerciseId && !it.isWarmupSet && (it.weightKg ?: 0.0) > 0 }
+            }
+            .firstOrNull { it.second.isNotEmpty() } ?: return null
+        val top = latest.second.maxOf { it.weightKg!! }
+        if (now - latest.first.startedAt > 28 * 86_400_000L) {
+            val reduced = kotlin.math.floor(top * 0.9 / incrementKg) * incrementKg
+            return Advice(Kind.RETURNING, maxOf(incrementKg, reduced))
+        }
+        val working = latest.second.filter { it.weightKg == top }
+        if (working.any { it.reps < repsMin }) return Advice(Kind.HOLD, top)
+        val earned = working.size >= sets && working.all { it.reps >= repsMax && (it.rir ?: 1.0) >= 1 }
+        return if (earned) Advice(Kind.INCREASE, top + incrementKg) else Advice(Kind.ADD_REPS, top)
+    }
+}
+
 // MARK: History and adaptation
 
 data class TrainingSignals(
@@ -884,6 +1011,32 @@ data class TrainingAdaptation(
 }
 
 object TrainingHistoryAnalyzer {
+    /**
+     * Exercises left out for a recorded limitation. A deliberately small,
+     * conservative heuristic that needs expert review; it diagnoses nothing.
+     */
+    fun reportedUnavailable(profile: Profile): Set<String> {
+        val text = profile.limitations?.lowercase() ?: return emptySet()
+        val back = listOf("lower back", "back pain", "spine", "disc").any { text.contains(it) }
+        if (!back || !ExerciseSelectionEngine.describesProblem(text)) return emptySet()
+        return setOf("barbell-back-squat", "romanian-deadlift", "single-leg-rdl", "kettlebell-swing")
+    }
+
+    data class History(val isReturning: Boolean = false, val isInconsistent: Boolean = false)
+
+    /** What recorded sessions say about readiness. No history means no signal. */
+    fun history(sessions: List<WorkoutSession>, trainingDays: Int, now: Long): History {
+        val dates = sessions.filter { it.isCompleted }.map { it.endedAt ?: it.startedAt }
+        if (dates.isEmpty()) return History()
+        val day = 86_400_000L
+        if (now - dates.max() > 28 * day) return History(isReturning = true)
+        val recent = dates.count { now - it <= 28 * day }
+        // Only judge consistency once there are three weeks of records.
+        val inconsistent = now - dates.min() >= 21 * day && recent >= 4 &&
+            recent.toDouble() / (trainingDays * 4) < 0.6
+        return History(isInconsistent = inconsistent)
+    }
+
     fun signals(sessions: List<WorkoutSession>, plan: WorkoutPlan?, profile: Profile, now: Long): TrainingSignals {
         val completed = sessions.filter { it.isCompleted }
         if (completed.isEmpty() && plan == null) return TrainingSignals.EMPTY

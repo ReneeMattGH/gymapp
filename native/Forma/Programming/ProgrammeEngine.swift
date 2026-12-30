@@ -54,7 +54,8 @@ struct MuscleVolume: Equatable, Sendable {
     var targetMin: Double
     var targetMax: Double
 
-    var total: Double { direct + indirect * 0.5 }
+    /// `indirect` is already weighted at half a set per secondary contribution.
+    var total: Double { direct + indirect }
     var isDeficient: Bool { total < targetMin }
     var isExcessive: Bool { total > targetMax }
 }
@@ -126,6 +127,24 @@ enum ExerciseShape {
         }
     }
 
+    /// The library marks these as compound, but they are not loaded lifts.
+    static let holds: Set<String> = ["plank", "side-plank", "hollow-hold", "wall-sit"]
+    static let carries: Set<String> = ["farmer-carry"]
+    static let notMainLifts: Set<String> = holds.union(carries).union(["face-pull", "pallof-press", "mountain-climber"])
+
+    static func suits(_ exercise: Exercise, role: SlotRole) -> Bool {
+        switch role {
+        case .primaryCompound, .secondaryCompound: !notMainLifts.contains(exercise.id)
+        case .accessory, .isolation: !holds.contains(exercise.id) && !carries.contains(exercise.id)
+        case .core: true
+        }
+    }
+
+    /// Resistance can be added in small steps.
+    static func isLoadable(_ exercise: Exercise) -> Bool {
+        exercise.equipment.contains { [.barbell, .dumbbells, .machine, .cable, .kettlebell].contains($0) }
+    }
+
     static func patternFamily(_ pattern: MovementPattern?) -> String {
         guard let pattern else { return "none" }
         switch pattern {
@@ -154,8 +173,15 @@ struct TrainingProfileSummary: Equatable, Sendable {
     var volumeFactor: Double
     var maxDifficulty: Difficulty
     var supervisionNote: String?
+    /// Recorded history ends more than four weeks ago.
+    var isReturning: Bool = false
 
-    static func make(profile: Profile, preferences: Preferences) -> TrainingProfileSummary {
+    static func make(
+        profile: Profile,
+        preferences: Preferences,
+        sessions: [WorkoutSession] = [],
+        now: Date = Date()
+    ) -> TrainingProfileSummary {
         let goal = profile.goals.first ?? .general
         let secondary = profile.secondaryGoals?.first
         var experience = profile.experience
@@ -178,12 +204,24 @@ struct TrainingProfileSummary: Equatable, Sendable {
         if let limitations = profile.limitations?.trimmingCharacters(in: .whitespacesAndNewlines),
            !limitations.isEmpty {
             if experience == .advanced { experience = .intermediate }
-            note = note ?? "Exercises are limited to conservative choices while a movement limitation is recorded. Stop any movement that causes pain."
+            let filtered = !ExerciseSelectionEngine.limitationExclusions(limitations).isEmpty
+                || !TrainingHistoryAnalyzer.reportedUnavailable(in: profile).isEmpty
+            note = note ?? (filtered
+                ? "Some movements are left out because of your recorded limitation. This is not a medical assessment. Stop anything that hurts and see a qualified professional."
+                : "Elha could not filter exercises automatically for your recorded limitation. Add the movements to skip in your training profile and ask a qualified professional what is safe.")
         }
 
         let selected = preferences.workoutDays.filter { (1...7).contains($0) }
         let days = max(1, min(7, selected.isEmpty ? 3 : selected.count))
         let weekdays = PlanGenerator.normaliseWeekdays(preferences.workoutDays, count: days)
+
+        let history = TrainingHistoryAnalyzer.history(sessions: sessions, trainingDays: days, now: now)
+        if history.isReturning {
+            factor *= 0.7
+            note = note ?? "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+        } else if history.isInconsistent {
+            factor *= 0.85
+        }
         let maxDifficulty: Difficulty
         switch experience {
         case .beginner: maxDifficulty = .beginner
@@ -200,7 +238,8 @@ struct TrainingProfileSummary: Equatable, Sendable {
             programmingExperience: experience,
             volumeFactor: factor,
             maxDifficulty: maxDifficulty,
-            supervisionNote: note
+            supervisionNote: note,
+            isReturning: history.isReturning
         )
     }
 }
@@ -516,13 +555,34 @@ enum ExerciseSelectionEngine {
         }
     }
 
+    /// Records whose equipment list means "any one of these".
+    static let anyEquipment: Set<String> = [
+        "goblet-squat", "romanian-deadlift", "face-pull", "pallof-press",
+        "lat-pulldown", "seated-cable-row", "farmer-carry",
+    ]
+    /// Listed equipment that only adds load or comfort and is not required.
+    static let optionalEquipment: [String: Set<Equipment>] = [
+        "split-squat": [.dumbbells], "walking-lunge": [.dumbbells], "standing-calf-raise": [.dumbbells],
+        "step-up": [.dumbbells], "hip-thrust": [.barbell], "glute-bridge": [.bench],
+    ]
+
     static func isAvailable(_ exercise: Exercise, equipment: [Equipment]) -> Bool {
-        exercise.equipment.allSatisfy { $0 == .bodyweight || equipment.contains($0) }
+        let optional = optionalEquipment[exercise.id] ?? []
+        let required = exercise.equipment.filter { $0 != .bodyweight && !optional.contains($0) }
+        if anyEquipment.contains(exercise.id) {
+            return required.isEmpty || required.contains { equipment.contains($0) }
+        }
+        return required.allSatisfy { equipment.contains($0) }
     }
 
     /// Exercises the record says to avoid for a stated limitation. The keyword
     /// list is deliberately small: it only removes high-risk patterns, it never
     /// diagnoses anything.
+    static func describesProblem(_ text: String) -> Bool {
+        ["pain", "injur", "hurt", "operat", "surgery", "sore", "discomfort", "strain", "sprain", "torn", "tear", "arthritis"]
+            .contains { text.contains($0) }
+    }
+
     static func limitationExclusions(_ limitations: String?) -> Set<MovementPattern> {
         guard let text = limitations?.lowercased(), !text.isEmpty else { return [] }
         var excluded = Set<MovementPattern>()
@@ -531,9 +591,7 @@ enum ExerciseSelectionEngine {
             ("shoulder", [.verticalPush]),
             ("ankle", [.jump, .plantarFlexion]),
         ]
-        let mentionsPain = text.contains("pain") || text.contains("injur") || text.contains("hurt")
-            || text.contains("operat") || text.contains("surgery")
-        guard mentionsPain else { return [] }
+        guard describesProblem(text) else { return [] }
         for (word, patterns) in jointWords where text.contains(word) {
             excluded.formUnion(patterns)
         }
@@ -563,6 +621,7 @@ enum ExerciseSelectionEngine {
             guard !usedToday.contains(exercise.id) else { return false }
             if let pattern = exercise.movementPattern, excludedPatterns.contains(pattern) { return false }
             if category == .mobility { return true }
+            guard ExerciseShape.suits(exercise, role: slot.role) else { return false }
             // Volume guard: never stack a muscle group far past its weekly cap.
             for primary in exercise.primaryGroups {
                 let projected = context.weeklySets[primary] ?? 0
@@ -608,7 +667,16 @@ enum ExerciseSelectionEngine {
 
             let weekCount = context.weekUsage[exercise.id] ?? 0
             value -= weekCount * 22
-            if context.recentUsage.contains(exercise.id) { value -= 12 }
+            // Keep the lifts already being trained so progress can be measured.
+            if context.recentUsage.contains(exercise.id) { value += 18 }
+            if slot.role == .primaryCompound || slot.role == .secondaryCompound,
+               goal == .strength || goal == .muscleDevelopment || goal == .general,
+               ExerciseShape.isLoadable(exercise) {
+                value += context.summary.programmingExperience == .beginner ? 10 : 20
+                if goal == .strength && exercise.equipment.contains(.barbell) { value += 8 }
+            }
+            if ExerciseShape.holds.contains(exercise.id) { value -= 30 }
+            if let secondary = context.summary.secondaryGoal, exercise.supportedGoals.contains(secondary) { value += 4 }
 
             if let pattern = exercise.movementPattern, patternsToday.contains(pattern) { value -= 40 }
             if exercise.primaryGroups.contains(where: { (groupsToday[$0] ?? 0) >= 2 }) { value -= 12 }
@@ -633,13 +701,24 @@ enum ExerciseSelectionEngine {
 
     /// Last-resort choice when no exercise matches a slot's group and pattern.
     /// It still respects equipment, difficulty, the avoid list and duplicates.
-    static func fallbackPick(context: SelectionContext, usedToday: Set<String>) -> Exercise? {
+    static func fallbackPick(
+        slot: SessionSlot,
+        focus: [MuscleGroup],
+        context: SelectionContext,
+        usedToday: Set<String>,
+        respectCaps: Bool
+    ) -> Exercise? {
         let allowed = allowedDifficulties(context.summary.programmingExperience)
         let excluded = limitationExclusions(context.profile.limitations)
         return context.catalog
             .filter { exercise in
                 exercise.isActive
-                    && exercise.category == .strength
+                    && exercise.category == (slot.pattern == .mobility ? .mobility : .strength)
+                    && (slot.pattern == .mobility || !Set(exercise.primaryGroups).isDisjoint(with: focus))
+                    && ExerciseShape.suits(exercise, role: slot.role)
+                    && (!respectCaps || slot.pattern == .mobility || exercise.primaryGroups.allSatisfy { group in
+                        (context.weeklySets[group] ?? 0) + 2 < (context.volumeCaps[group] ?? .infinity)
+                    })
                     && allowed.contains(exercise.difficulty)
                     && isAvailable(exercise, equipment: context.preferences.equipment)
                     && !context.avoided.contains(exercise.id)
@@ -794,12 +873,14 @@ enum PrescriptionRules {
 
     static func estimatedSeconds(exercises: [(prescription: ProgrammePrescription, role: SlotRole)]) -> Int {
         let warmup = 480
+        let cooldown = 240
+        let transitions = 60 * max(0, exercises.count - 1)
         let work = exercises.reduce(0) { total, item in
             let perSet = workSeconds(repsMax: item.prescription.repsMax) + item.prescription.restSeconds
             // The final set does not need a full rest before the next exercise.
             return total + item.prescription.sets * perSet - item.prescription.restSeconds
         }
-        return warmup + work
+        return warmup + work + transitions + cooldown
     }
 
     static func estimatedMinutes(exercises: [(prescription: ProgrammePrescription, role: SlotRole)]) -> Int {

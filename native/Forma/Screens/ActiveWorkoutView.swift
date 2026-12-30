@@ -323,6 +323,9 @@ struct ActiveWorkoutView: View {
                 SetDots(total: exercise.sets, completed: completed)
             }
 
+            if !isComplete {
+                loadAdvice(exercise)
+            }
             ForEach(Array(workout.sets(for: exercise).enumerated()), id: \.offset) { index, set in
                 HStack(spacing: Spacing.sm) {
                     Image(systemName: "checkmark.circle.fill")
@@ -419,6 +422,36 @@ struct ActiveWorkoutView: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 2)
+    }
+
+    /// Guidance only: the weight field is never raised automatically.
+    @ViewBuilder
+    private func loadAdvice(_ exercise: WorkoutExercise) -> some View {
+        if let advice = ProgressionAdvisor.advice(
+            exerciseId: exercise.exerciseId,
+            sets: exercise.sets,
+            repsMin: exercise.repsMin,
+            repsMax: exercise.repsMax,
+            sessions: model.completedSessions,
+            incrementKg: model.units == .kg ? 2.5 : 5 / 2.2046226218
+        ) {
+            let weight = Formatters.weight(kilograms: advice.weightKg, units: model.units)
+            let message = switch advice.kind {
+            case .increase: "Every set reached the top of the range last time. Try \(weight)."
+            case .addReps: "Stay at \(weight) and add reps until every set reaches \(exercise.repsMax)."
+            case .hold: "Stay at \(weight), or go a little lighter if form breaks."
+            case .returning: "It has been a while. Start around \(weight) and build back."
+            }
+            HStack(alignment: .top, spacing: Spacing.sm) {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.accentText)
+                Text(message)
+                    .font(FormaFont.bodyFont(12))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private func targetPill(_ value: String, _ label: String) -> some View {

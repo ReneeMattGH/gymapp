@@ -10,7 +10,7 @@ import Foundation
 enum ProgrammeEngine {
     /// Bump when generation rules change in a way that makes plans
     /// incomparable across versions.
-    static let algorithmVersion = 3
+    static let algorithmVersion = 4
 
     private struct ChosenExercise {
         var exercise: Exercise
@@ -28,9 +28,7 @@ enum ProgrammeEngine {
     ) -> GeneratedProgramme? {
         guard !catalog.isEmpty else { return nil }
 
-        var summary = TrainingProfileSummary.make(profile: profile, preferences: preferences)
-        let signals = TrainingHistoryAnalyzer.signals(sessions: sessions, plan: nil, profile: profile, now: now)
-        summary.volumeFactor *= TrainingHistoryAnalyzer.volumePenalty(signals)
+        let summary = TrainingProfileSummary.make(profile: profile, preferences: preferences, sessions: sessions, now: now)
 
         var split = TrainingSplitSelector.select(summary: summary)
         if summary.goal == .mobility {
@@ -47,7 +45,7 @@ enum ProgrammeEngine {
             preferences: preferences,
             summary: summary,
             catalog: catalog,
-            recentUsage: recentExerciseIDs(sessions: sessions)
+            recentUsage: recentExerciseIDs(sessions: sessions, now: now)
         )
         for group in MuscleGroup.trainingGroups {
             let target = VolumeModel.target(
@@ -102,18 +100,29 @@ enum ProgrammeEngine {
                     maxExerciseCount: 7
                 )
                 guard let exercise = picked ?? ExerciseSelectionEngine.fallbackPick(
+                    slot: slot,
+                    focus: blueprint.focus,
                     context: context,
-                    usedToday: usedToday
+                    usedToday: usedToday,
+                    // The weekly cap never leaves a scheduled day nearly empty.
+                    respectCaps: chosen.count >= 2
                 ) else { return }
                 usedToday.insert(exercise.id)
                 if let pattern = exercise.movementPattern { patternsToday.insert(pattern) }
                 for group in exercise.primaryGroups { groupsToday[group, default: 0] += 1 }
-                let prescription = PrescriptionRules.prescription(
+                var prescription = PrescriptionRules.prescription(
                     role: slot.role,
                     group: slot.group,
-                    goal: kind == .mobility ? .mobility : summary.goal,
+                    goal: kind == .mobility ? .mobility : prescriptionGoal(summary, role: slot.role),
                     experience: summary.programmingExperience
                 )
+                if summary.programmingExperience == .beginner {
+                    prescription.rir = max(prescription.rir, 2)
+                }
+                if summary.isReturning {
+                    prescription.sets = min(prescription.sets, 3)
+                    prescription.rir = min(4, prescription.rir + 1)
+                }
                 for group in exercise.primaryGroups {
                     context.weeklySets[group, default: 0] += Double(prescription.sets)
                 }
@@ -127,7 +136,7 @@ enum ProgrammeEngine {
             }
             let maximum = min(7, max(3, min(slots.essential.count + 2, PrescriptionRules.maxExercises(summary.programmingExperience))))
             var extraIndex = 0
-            while estimatedNow() < preferences.sessionMinutes - 12,
+            while estimatedNow() < preferences.sessionMinutes - 8,
                   extraIndex < slots.extras.count,
                   chosen.count < maximum {
                 let before = chosen.count
@@ -136,9 +145,10 @@ enum ProgrammeEngine {
                 if chosen.count == before { continue }
             }
             var guards = 0
-            while estimatedNow() < preferences.sessionMinutes - 12, guards < 8 {
+            let fillerCap = summary.programmingExperience == .beginner ? 3 : 4
+            while !summary.isReturning, estimatedNow() < preferences.sessionMinutes - 8, guards < 8 {
                 guard let index = chosen.firstIndex(where: {
-                    guard ExerciseShape.isCompound($0.exercise) && $0.prescription.sets < 4 else { return false }
+                    guard ExerciseShape.isCompound($0.exercise) && $0.prescription.sets < fillerCap else { return false }
                     // Extra sets must respect the same weekly cap as exercise choice.
                     return $0.exercise.primaryGroups.allSatisfy { group in
                         (context.weeklySets[group] ?? 0) < (context.volumeCaps[group] ?? .infinity)
@@ -151,13 +161,17 @@ enum ProgrammeEngine {
                 guards += 1
             }
             guards = 0
-            while estimatedNow() > preferences.sessionMinutes + 10, guards < 8 {
-                if chosen.count > 3 {
+            while estimatedNow() > preferences.sessionMinutes, guards < 24 {
+                if chosen.count > 4 {
                     chosen.removeLast()
                 } else if let index = chosen.lastIndex(where: {
                     $0.slot.role != .primaryCompound && $0.prescription.sets > 2
                 }) {
                     chosen[index].prescription.sets -= 1
+                } else if let index = chosen.lastIndex(where: { $0.prescription.sets > 2 }) {
+                    chosen[index].prescription.sets -= 1
+                } else if chosen.count > 2 {
+                    chosen.removeLast()
                 } else {
                     break
                 }
@@ -180,6 +194,8 @@ enum ProgrammeEngine {
                 let notes: String
                 if kind == .mobility {
                     notes = "Move slowly and breathe. Hold or flow through a comfortable range."
+                } else if ExerciseShape.holds.contains(item.exercise.id) {
+                    notes = "Timed hold: keep the position for 20–40 seconds each set and stop when form slips. Target \(item.prescription.rir) reps in reserve."
                 } else if item.slot.role == .core {
                     notes = "Stop the set when you cannot keep the position. Target \(item.prescription.rir) reps in reserve."
                 } else {
@@ -287,11 +303,14 @@ enum ProgrammeEngine {
             case 4: essential = variant % 2 == 0 ? [squat, hinge, push, pull] : [pull, squat, push, hinge]
             default: essential = variant % 2 == 0 ? [squat, hinge, push, pull, core] : [pull, squat, push, hinge, core]
             }
-            return (essential, [
+            // Rotate which extra comes first so none is always crowded out.
+            let extras = [
                 slot(.shoulders, .verticalPush, .accessory),
                 slot(.arms, nil, .isolation),
                 slot(.calves, .plantarFlexion, .isolation),
-            ])
+            ]
+            let shift = variant % extras.count
+            return (essential, Array(extras[shift...] + extras[..<shift]))
         case .upper:
             let push = slot(.chest, .horizontalPush, .primaryCompound)
             let vPull = slot(.back, .verticalPull, .primaryCompound)
@@ -305,10 +324,8 @@ enum ProgrammeEngine {
             case 4: essential = [push, vPull, hPull, vPush]
             default: essential = [push, vPull, hPull, vPush, core]
             }
-            return (essential, [
-                slot(.shoulders, .shoulderAbduction, .isolation),
-                slot(.arms, nil, .isolation),
-            ])
+            let extras = [slot(.shoulders, .shoulderAbduction, .isolation), slot(.arms, nil, .isolation)]
+            return (essential, variant % 2 == 0 ? extras : Array(extras.reversed()))
         case .lower, .legs:
             let squat = slot(.quads, .squat, .primaryCompound)
             let hinge = slot(.hamstrings, .hinge, .primaryCompound)
@@ -390,10 +407,19 @@ enum ProgrammeEngine {
         return result.sorted { $0.displayOrder < $1.displayOrder }.prefix(limit).map { $0 }
     }
 
-    private static func recentExerciseIDs(sessions: [WorkoutSession]) -> Set<String> {
-        let recent = sessions.filter(\.isCompleted)
-            .sorted { ($0.endedAt ?? $0.startedAt) > ($1.endedAt ?? $1.startedAt) }
-            .prefix(2)
+    /// Accessory and isolation slots may follow the secondary goal; the main
+    /// lifts always follow the primary one.
+    private static func prescriptionGoal(_ summary: TrainingProfileSummary, role: SlotRole) -> Goal {
+        guard role == .accessory || role == .isolation,
+              let secondary = summary.secondaryGoal,
+              [.strength, .muscleDevelopment, .endurance, .athleticConditioning].contains(secondary)
+        else { return summary.goal }
+        return secondary
+    }
+
+    private static func recentExerciseIDs(sessions: [WorkoutSession], now: Date) -> Set<String> {
+        let cutoff = now.addingTimeInterval(-28 * 86_400)
+        let recent = sessions.filter { $0.isCompleted && ($0.endedAt ?? $0.startedAt) >= cutoff }
         return Set(recent.flatMap { session in session.sets.filter { !$0.isWarmupSet }.map(\.exerciseId) })
     }
 
