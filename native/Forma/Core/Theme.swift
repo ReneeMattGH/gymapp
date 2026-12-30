@@ -221,7 +221,7 @@ struct BrandMark: View {
                     .frame(width: size, height: size)
                     .overlay {
                         ElhaLogo(artwork: .symbol, accent: palette.accent, facets: BrandMetal.facets)
-                            .frame(width: size * 0.78)
+                            .frame(width: size * 0.74)
                     }
             }
         }

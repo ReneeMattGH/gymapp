@@ -13,10 +13,10 @@ LIME, INK, PAPER, DEEP = "#C7FA4F", "#070806", "#F3F4EC", "#4F6E00"  # accent, i
 HI, LO = "#D8FF76", "#AEEB3E"  # the two ends of the app's button gradient, used as lit and shaded facets
 TEXT_DARK, TEXT_LIGHT = "#F3F6EE", "#101408"
 
-# ---- Geometry. Every shape is a list of straight-edged polygons on a cap height of 100, leaning 10 degrees.
-LEAN = math.tan(math.radians(10))
-INNER, OUTER, OUTER_H, GAP, HANDLE, GRIP = 30, 15, 46, 4, 30, 23
-SMALL = 63  # height of L and A
+# ---- Geometry. Every shape is a list of straight-edged polygons on a cap height of 100, leaning 13 degrees.
+LEAN = math.tan(math.radians(13))
+HEAD, PLATE, PLATE_H, GAP, HANDLE, GRIP = 24, 9.5, 53, 3.5, 37, 13
+SMALL = 64  # height of L and A
 
 
 def n(value):
@@ -24,59 +24,57 @@ def n(value):
     return "0" if text in ("-0", "") else text
 
 
-def plate(x, w, h, cut):
-    """A hex weight seen from the side."""
-    y = 50 - h / 2
-    return [(x + cut, y), (x + w - cut, y), (x + w, y + cut), (x + w, y + h - cut),
-            (x + w - cut, y + h), (x + cut, y + h), (x, y + h - cut), (x, y + cut)]
-
-
-def shade(x, w, h, cut):
-    y, f = 50 - h / 2, w * 0.34
-    k = cut * max(0, (cut - f) / cut)  # follow the chamfer when the facet is narrower than it
-    return [(x + w - f, y + k), (x + w - cut, y), (x + w, y + cut), (x + w, y + h - cut),
-            (x + w - cut, y + h), (x + w - f, y + h - k)] if f >= cut else \
-           [(x + w - f, y + cut - f), (x + w, y + cut), (x + w, y + h - cut), (x + w - f, y + h - cut + f)]
-
-
 def box(x0, y0, x1, y1):
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 
 
-def dumbbell():
-    plates, x = [], 0
-    for w, h, cut, step in ((OUTER, OUTER_H, 6, GAP), (INNER, 100, 9, HANDLE), (INNER, 100, 9, GAP), (OUTER, OUTER_H, 6, 0)):
-        plates.append((x, w, h, cut))
-        x += w + step
-    a, b = OUTER + GAP + INNER, OUTER + GAP + INNER + HANDLE
-    top, low = 50 - GRIP / 2, 50 + GRIP / 2
-    return x, {
-        "base": [plate(*p) for p in plates] + [box(a - 1, top, b + 1, low)],
-        "hi": [box(a, top, b, top + 6)],
-        "lo": [shade(*p) for p in plates] + [box(a, low - 7, b, low)],
+def hex_bar(x, w, h, c, d):
+    """A hex weight seen from the side: three faces that meet exactly at the cut corners."""
+    y0, y1 = 50 - h / 2, 50 + h / 2
+    return {
+        "base": [[(x + c, y0), (x + w - c, y0), (x + w, y0 + d), (x + w, y1 - d),
+                  (x + w - c, y1), (x + c, y1), (x, y1 - d), (x, y0 + d)]],
+        "hi": [[(x, y0 + d), (x + c, y0), (x + c, y1), (x, y1 - d)]],
+        "lo": [[(x + w - c, y0), (x + w, y0 + d), (x + w, y1 - d), (x + w - c, y1)]],
     }
 
 
-def big_e(w=64, t=27, b=24, c=9):
-    mid0, mid1, r = 50 - b / 2, 50 + b / 2, w - 8
-    outline = [(c, 0), (w, 0), (w, b - c), (w - c, b), (t, b), (t, mid0), (r, mid0), (r, mid1 - c), (r - c, mid1),
-               (t, mid1), (t, 100 - b), (w, 100 - b), (w, 100 - c), (w - c, 100), (c, 100), (0, 100 - c), (0, c)]
-    under = lambda right, low: [(t, low - 7), (right - c + 7, low - 7), (right - c, low), (t, low)]
+def dumbbell():
+    """An H whose stems are the heads of a dumbbell, with a lighter plate on each end."""
+    a = PLATE + GAP
+    b = a + HEAD + HANDLE
+    w = b + HEAD + GAP + PLATE
+    left, right, top, low = a + HEAD, b, 50 - GRIP / 2, 50 + GRIP / 2
+    parts = [hex_bar(0, PLATE, PLATE_H, 3, 6), hex_bar(a, HEAD, 100, 7, 13),
+             hex_bar(b, HEAD, 100, 7, 13), hex_bar(w - PLATE, PLATE, PLATE_H, 3, 6)]
+    layers = {role: [poly for part in parts for poly in part[role]] for role in ("base", "hi", "lo")}
+    layers["base"].append(box(left - 1, top, right + 1, low))
+    layers["hi"].append(box(left, top, right, top + GRIP * 0.27))
+    layers["lo"].append(box(left, low - GRIP * 0.3, right, low))
+    return w, layers
+
+
+def big_e(w=60, t=24, b=18, c=7, d=8, corner=13):
+    m0, m1, r = 50 - b / 2, 50 + b / 2, w - 8
+    outline = [(c, 0), (w, 0), (w, b - d), (w - c, b), (t, b), (t, m0), (r, m0), (r, m1 - d), (r - c, m1), (t, m1),
+               (t, 100 - b), (w, 100 - b), (w, 100 - d), (w - c, 100), (c, 100), (0, 100 - corner), (0, corner)]
+    k = b * 0.3
+    under = lambda left, right, low: [(left, low - k), (right - c + c * k / d, low - k), (right - c, low), (left, low)]
     return w, {"base": [outline],
-               "hi": [[(c, 0), (w, 0), (w, 6), (c - 6, 6)], box(t, mid0, r, mid0 + 6), box(t, 100 - b, w, 100 - b + 6)],
-               "lo": [under(w, b), under(r, mid1),
-                      [(2, 93), (w - c + 7, 93), (w - c, 100), (c, 100)]]}
+               "hi": [[(0, corner), (c, 0), (c, 100), (0, 100 - corner)]],
+               "lo": [under(t, w, b), under(t, r, m1), under(c, w, 100)]}
 
 
-def small_l(h=SMALL, w=42, t=18, c=5):
+def small_l(h=SMALL, w=40, t=16, b=14, c=4):
     y = 100 - h
-    return w, {"text": [[(0, y), (t, y), (t, 100 - 17), (w, 100 - 17), (w, 100 - c), (w - c, 100), (c, 100), (0, 100 - c)]]}
+    return w, {"text": [[(0, y), (t, y), (t, 100 - b), (w, 100 - b), (w, 100 - c), (w - c, 100), (c, 100), (0, 100 - c)]]}
 
 
-def small_a(h=SMALL, w=56, t=18, c=11):
-    y, bar, low = 100 - h, 100 - h + 17, 100 - h * 0.24
-    hole = [(t, bar), (t, low - 15), (w - t, low - 15), (w - t, bar)]  # wound the other way
-    return w, {"text": [[(0, y + c), (c, y), (w - c, y), (w, y + c), (w, 100), (w - t, 100), (w - t, low), (t, low), (t, 100), (0, 100)], hole]}
+def small_a(h=SMALL, w=52, t=16, b=14, c=9, d=13):
+    y, low = 100 - h, 100 - h * 0.24
+    outline = [(0, y + d), (c, y), (w - c, y), (w, y + d), (w, 100), (w - t, 100), (w - t, low), (t, low), (t, 100), (0, 100)]
+    hole = [(t, y + b), (t, low - b + 1), (w - t, low - b + 1), (w - t, y + b)]  # wound the other way
+    return w, {"text": [outline, hole]}
 
 
 def lean(polys, dx=0.0):
@@ -91,12 +89,13 @@ def assemble(items):
         for role, polys in parts.items():
             layers[role] += lean(polys, x)
         x += w
-    right = max(px for polys in layers.values() for poly in polys for px, _ in poly)
-    return right, layers
+    xs = [px for polys in layers.values() for poly in polys for px, _ in poly]
+    left = min(xs)
+    return max(xs) - left, {role: [[(px - left, py) for px, py in poly] for poly in polys] for role, polys in layers.items()}
 
 
 def word(extra=0):
-    return assemble([(big_e(), 0), (small_l(), 8 + extra), (dumbbell(), 8 + extra), (small_a(), 7 + extra)])
+    return assemble([(big_e(), 0), (small_l(), 7 + extra), (dumbbell(), 9 + extra), (small_a(), 7 + extra)])
 
 
 W, SYMBOL = assemble([(dumbbell(), 0)])
@@ -169,8 +168,8 @@ def centred(side, width):
     return {"scale": s, "dx": (side - width) / 2, "dy": (side - 100 * s) / 2}
 
 
-# ---- App icon: the dumbbell H across 82% of the tile
-FILL = 0.82
+# ---- App icon: the dumbbell H across 78% of the tile
+FILL = 0.78
 
 
 def export_icons():
@@ -215,16 +214,16 @@ def tile(side, inset=0.0):
 def export_android():
     white = "#FFFFFFFF"
     metal, ink = facets(INK), "@color/forma_ink"
-    # 72dp of the 108dp canvas is visible; 82% of that stays inside the 66dp safe circle.
+    # 72dp of the 108dp canvas is visible; 78% of that stays inside the 66dp safe circle.
     launcher = centred(108, 72 * FILL)
     vector("ic_launcher_foreground", (108, 108), (108, 108), paint(SYMBOL, metal, **launcher), "Launcher symbol.")
     vector("ic_launcher_monochrome", (108, 108), (108, 108), paint(SYMBOL, {"base": white}, **launcher), "Themed icon; tinted by the launcher.")
     vector("ic_stat_forma", (24, 24), (24, 24), paint(SYMBOL, {"base": white}, **centred(24, 23)), "Status bar icon; the system uses its alpha.")
     vector("elha_symbol", (W, 100), (W, 100), paint(SYMBOL, metal), "For dark backgrounds.")
-    on_tile = [(tile(100), ink)] + paint(SYMBOL, metal, **centred(100, 78))
+    on_tile = [(tile(100), ink)] + paint(SYMBOL, metal, **centred(100, 74))
     vector("elha_tile", (100, 100), (100, 100), on_tile, "Symbol on its dark tile, for light backgrounds.")
-    vector("elha_splash", (288, 288), (288, 288), [(tile(288, 100), ink)] + paint(SYMBOL, metal, **centred(288, 88 * .78)), "System launch screen, light.")
-    vector("elha_splash", (288, 288), (288, 288), paint(SYMBOL, metal, **centred(288, 104)), "System launch screen, dark.", "drawable-night")
+    vector("elha_splash", (288, 288), (288, 288), [(tile(288, 100), ink)] + paint(SYMBOL, metal, **centred(288, 88 * .74)), "System launch screen, light.")
+    vector("elha_splash", (288, 288), (288, 288), paint(SYMBOL, metal, **centred(288, 96)), "System launch screen, dark.", "drawable-night")
     vector("elha_wordmark_dark", (WORD_W, 100), (WORD_W, 100), paint(WORD, facets(TEXT_DARK)), "For dark backgrounds.")
     vector("elha_wordmark_light", (WORD_W, 100), (WORD_W, 100), paint(WORD, flat(TEXT_LIGHT, DEEP)), "For light backgrounds.")
     vector("ic_widget_brand", (SMALL_W * .13, 13), (SMALL_W, 100),
