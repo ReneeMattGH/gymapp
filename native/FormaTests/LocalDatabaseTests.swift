@@ -448,3 +448,29 @@ final class LocalDatabaseTests: XCTestCase {
         )
     }
 }
+
+final class TrainingPriorityMigrationTests: XCTestCase {
+    func testVersionThreePreferencesSurviveTheUpgrade() throws {
+        let queue = try DatabaseQueue()
+        try FormaMigrations.migrate(queue)
+        // Take the schema back to version 3 and add a row the old app could have written.
+        try queue.writeWithoutTransaction { db in
+            try db.execute(sql: "PRAGMA foreign_keys = OFF")
+            try db.execute(sql: """
+                ALTER TABLE user_preferences DROP COLUMN priority_muscles;
+                ALTER TABLE user_preferences DROP COLUMN returning_since;
+                DELETE FROM grdb_migrations WHERE identifier = 'v4_training_priorities';
+                INSERT INTO user_preferences (user_id, workout_days, session_minutes, equipment,
+                    avoid_exercises, preferred_exercises, reminder_time, units, updated_at)
+                VALUES ('u', '[1,3]', 45, '[]', '[]', '[]', '18:00', 'kg', '2026-01-01 00:00:00.000');
+                """)
+        }
+        try FormaMigrations.migrate(queue)
+        let record = try queue.read { try PreferencesRecord.fetchOne($0) }
+        let preferences = try XCTUnwrap(record).toDomain()
+        XCTAssertEqual(preferences.sessionMinutes, 45)
+        XCTAssertEqual(preferences.workoutDays, [1, 3])
+        XCTAssertNil(preferences.priorityMuscles)
+        XCTAssertNil(preferences.returningSince)
+    }
+}

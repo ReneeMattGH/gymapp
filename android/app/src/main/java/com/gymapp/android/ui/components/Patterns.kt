@@ -1,5 +1,10 @@
 package com.gymapp.android.ui.components
 
+import com.gymapp.android.domain.programming.ProgrammeGroups
+import com.gymapp.android.domain.MuscleGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -142,5 +147,51 @@ fun BarRow(label: String, value: String, fraction: Float) {
         Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.surfaceRaised)) {
             Box(Modifier.fillMaxWidth(width).fillMaxHeight().clip(CircleShape).background(colors.accentText))
         }
+    }
+}
+
+/** Up to two muscle groups that get extra weekly work. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun MuscleFocusPicker(selected: List<MuscleGroup>, onChange: (List<MuscleGroup>) -> Unit) {
+    val colors = FormaTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Text("Muscle focus · up to two", style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
+        Text("Optional. These get extra weekly sets.", style = bodyFont(12f), color = colors.textSecondary)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            ProgrammeGroups.training.forEach { group ->
+                val on = group in selected
+                FormaChip(label = group.label, selected = on, disabled = !on && selected.size >= 2) {
+                    onChange(if (on) selected - group else selected + group)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReturningToggle(checked: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = FormaTheme.colors
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Coming back after a break", style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
+            Text(
+                "Starts with fewer sets and easier effort for four weeks.",
+                style = bodyFont(12f),
+                color = colors.textSecondary,
+            )
+        }
+        FormaToggle(
+            checked = checked,
+            onCheckedChange = onChange,
+            modifier = Modifier.semantics { contentDescription = "Coming back after a break" },
+        )
     }
 }

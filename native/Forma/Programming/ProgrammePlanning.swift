@@ -171,6 +171,19 @@ enum TrainingHistoryAnalyzer {
         return ["barbell-back-squat", "romanian-deadlift", "single-leg-rdl", "kettlebell-swing"]
     }
 
+    private static let returnWindow: TimeInterval = 28 * 86_400
+
+    /// A declared return counts for four weeks from the day it was set.
+    static func isDeclaredReturning(since: Date?, now: Date = Date()) -> Bool {
+        since.map { now.timeIntervalSince($0) < returnWindow } ?? false
+    }
+
+    /// The date to store: an active one is kept so saving again does not extend it.
+    static func returningSince(previous: Date?, selected: Bool, now: Date = Date()) -> Date? {
+        guard selected else { return nil }
+        return isDeclaredReturning(since: previous, now: now) ? previous : now
+    }
+
     struct History: Equatable, Sendable {
         var isReturning = false
         var isInconsistent = false

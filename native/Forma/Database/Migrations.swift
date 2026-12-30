@@ -17,6 +17,13 @@ enum FormaMigrations {
             try updateExerciseTaxonomy(db)
             try db.execute(sql: "PRAGMA user_version = 3")
         }
+        migrator.registerMigration("v4_training_priorities") { db in
+            try db.execute(sql: """
+                ALTER TABLE user_preferences ADD COLUMN priority_muscles TEXT NOT NULL DEFAULT '[]';
+                ALTER TABLE user_preferences ADD COLUMN returning_since DATETIME;
+                """)
+            try db.execute(sql: "PRAGMA user_version = 4")
+        }
         try migrator.migrate(writer)
     }
 

@@ -436,6 +436,8 @@ struct PreferencesView: View {
     @State private var equipment: Set<Equipment> = [.bodyweight]
     @State private var units: UnitSystem = .kg
     @State private var avoid: [String] = []
+    @State private var priority: [MuscleGroup] = []
+    @State private var returning = false
     @State private var showAvoid = false
     @State private var showBuilder = false
     @State private var didHydrate = false
@@ -499,6 +501,8 @@ struct PreferencesView: View {
                         placeholder: "e.g. right shoulder is sensitive overhead",
                         text: $limitations
                     )
+                    MuscleFocusPicker(selected: $priority)
+                    ReturningToggle(isOn: $returning)
                 }
 
                 section("Schedule") {
@@ -683,6 +687,8 @@ struct PreferencesView: View {
             equipment = Set(preferences.equipment).union([.bodyweight])
             units = preferences.units
             avoid = preferences.avoidExercises
+            priority = preferences.priorityMuscles ?? []
+            returning = TrainingHistoryAnalyzer.isDeclaredReturning(since: preferences.returningSince)
         }
     }
 
@@ -715,15 +721,20 @@ struct PreferencesView: View {
             sessionMinutes: minutes,
             equipment: orderedEquipment,
             avoidExercises: avoid,
+            preferredExercises: model.preferences?.preferredExercises,
             reminderTime: model.preferences?.reminderTime ?? "18:00",
-            units: units
+            units: units,
+            priorityMuscles: priority.isEmpty ? nil : priority,
+            returningSince: TrainingHistoryAnalyzer.returningSince(
+                previous: model.preferences?.returningSince, selected: returning
+            )
         )
         Task { @MainActor in
             do {
                 try await model.saveProfile(profile)
                 try await model.savePreferences(preferences)
                 Haptics.success()
-                notice = "Saved. Rebuild your plan if the schedule or equipment changed."
+                notice = "Saved. Rebuild your plan to apply changes."
             } catch {
                 self.error = error.localizedDescription
             }

@@ -16,6 +16,8 @@ struct OnboardingView: View {
     @State private var equipment: Set<Equipment> = [.bodyweight, .dumbbells, .bench]
     @State private var avoid: [String] = []
     @State private var limitations = ""
+    @State private var priority: [MuscleGroup] = []
+    @State private var returning = false
     @State private var reminderTime = Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date()) ?? Date()
     @State private var remindersOn = true
     @State private var showAvoidSheet = false
@@ -153,8 +155,16 @@ struct OnboardingView: View {
     private var stepContent: some View {
         switch step {
         case 0: aboutStep
-        case 1: experienceStep
-        case 2: directionStep
+        case 1:
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                experienceStep
+                ReturningToggle(isOn: $returning)
+            }
+        case 2:
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                directionStep
+                MuscleFocusPicker(selected: $priority)
+            }
         case 3: scheduleStep
         case 4: equipmentStep
         case 5: preferencesStep
@@ -453,6 +463,14 @@ struct OnboardingView: View {
                     label: "Reminder",
                     value: remindersOn ? "\(Formatters.timeOfDay(reminderTimeString)) on training days" : "Off"
                 )
+                if !priority.isEmpty {
+                    FormaDivider()
+                    reviewRow(icon: "target", label: "Focus", value: priority.map(\.label).joined(separator: ", "))
+                }
+                if returning {
+                    FormaDivider()
+                    reviewRow(icon: "arrow.clockwise", label: "Returning", value: "Gentler first four weeks")
+                }
                 if !avoid.isEmpty {
                     FormaDivider()
                     reviewRow(icon: "exclamationmark.triangle", label: "Skipping", value: "\(avoid.count) exercise\(avoid.count == 1 ? "" : "s")")
@@ -626,6 +644,8 @@ struct OnboardingView: View {
             minutes = preferences.sessionMinutes
             equipment = Set(preferences.equipment).union([.bodyweight])
             avoid = preferences.avoidExercises
+            priority = preferences.priorityMuscles ?? []
+            returning = TrainingHistoryAnalyzer.isDeclaredReturning(since: preferences.returningSince)
             reminderTime = date(for: preferences.reminderTime)
         }
     }
@@ -670,7 +690,11 @@ struct OnboardingView: View {
             equipment: orderedEquipment,
             avoidExercises: avoid,
             reminderTime: reminderTimeString,
-            units: model.preferences?.units ?? .kg
+            units: model.preferences?.units ?? .kg,
+            priorityMuscles: priority.isEmpty ? nil : priority,
+            returningSince: TrainingHistoryAnalyzer.returningSince(
+                previous: model.preferences?.returningSince, selected: returning
+            )
         )
         var reminders = ReminderSettings.defaults(userId: user.id)
         reminders.enabled = remindersOn

@@ -30,6 +30,8 @@ data class PreferencesEntity(
     val preferredExercises: String?,
     val reminderTime: String,
     val units: String,
+    val priorityMuscles: String = "[]",
+    val returningSince: Long? = null,
 )
 
 @Entity(tableName = "workout_plans")

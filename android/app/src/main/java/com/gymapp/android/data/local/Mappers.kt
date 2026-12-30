@@ -72,6 +72,8 @@ object Mappers {
         },
         reminderTime = reminderTime,
         units = enumOf(units, UnitSystem.KG),
+        priorityMuscles = StoreJson.decodeList(MuscleGroup.serializer(), priorityMuscles),
+        returningSince = returningSince,
     )
 
     fun Preferences.toEntity(): PreferencesEntity = PreferencesEntity(
@@ -85,6 +87,8 @@ object Mappers {
         },
         reminderTime = reminderTime,
         units = units.name,
+        priorityMuscles = StoreJson.encodeList(MuscleGroup.serializer(), priorityMuscles),
+        returningSince = returningSince,
     )
 
     fun RemindersEntity.toDomain(): ReminderSettings = ReminderSettings(

@@ -269,6 +269,10 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
                     sessionMinutes = input.minutes,
                     equipment = input.equipment.toList(),
                     avoidExercises = input.avoid,
+                    priorityMuscles = input.priorityMuscles,
+                    returningSince = com.gymapp.android.domain.programming.TrainingHistoryAnalyzer.returningSince(
+                        _state.value.preferences?.returningSince, input.returning, System.currentTimeMillis(),
+                    ),
                     reminderTime = input.reminderTime,
                     units = UnitSystem.KG,
                 )
@@ -1235,6 +1239,8 @@ class FormaViewModel(application: Application) : AndroidViewModel(application) {
         val limitations: String,
         val reminderTime: String,
         val remindersOn: Boolean,
+        val priorityMuscles: List<com.gymapp.android.domain.MuscleGroup> = emptyList(),
+        val returning: Boolean = false,
     )
 
     private companion object {

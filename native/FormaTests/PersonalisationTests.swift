@@ -19,6 +19,8 @@ final class PersonalisationTests: XCTestCase {
             var avoid: [String]
             var limitations: String?
             var history: [Past]
+            var priority: [MuscleGroup]
+            var returningDaysAgo: Int?
         }
         var now: Double
         var profiles: [Person]
@@ -42,7 +44,8 @@ final class PersonalisationTests: XCTestCase {
                 limitations: person.limitations, onboardingCompleted: true, createdAt: now)
             let preferences = Preferences(
                 userId: profile.id, workoutDays: person.weekdays, sessionMinutes: person.minutes,
-                equipment: person.equipment, avoidExercises: person.avoid)
+                equipment: person.equipment, avoidExercises: person.avoid, priorityMuscles: person.priority,
+                returningSince: person.returningDaysAgo.map { now.addingTimeInterval(-Double($0) * 86_400) })
             let sessions = person.history.enumerated().map { index, past -> WorkoutSession in
                 let start = now.addingTimeInterval(-Double(past.daysAgo) * 86_400)
                 var sets: [CompletedSet] = []
@@ -98,6 +101,53 @@ final class PersonalisationTests: XCTestCase {
         XCTAssertEqual(advise([session(daysAgo: 2, reps: 6, sets: 3)]), .init(kind: .hold, weightKg: 100))
         XCTAssertEqual(advise([session(daysAgo: 40, reps: 12, sets: 3)]), .init(kind: .returning, weightKg: 90))
         XCTAssertNil(advise([]))
+    }
+
+    private func build(
+        _ experience: Experience, _ goal: Goal, days: [Int], minutes: Int = 60,
+        priority: [MuscleGroup] = [], returningSince: Date? = nil
+    ) -> GeneratedProgramme? {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let profile = Profile(
+            id: "u", name: "u", age: 30, experience: experience, environment: .gym, goals: [goal],
+            limitations: nil, onboardingCompleted: true, createdAt: now)
+        let preferences = Preferences(
+            userId: "u", workoutDays: days, sessionMinutes: minutes, equipment: Equipment.allCases,
+            priorityMuscles: priority, returningSince: returningSince)
+        return ProgrammeEngine.build(userId: "u", profile: profile, preferences: preferences, now: now)
+    }
+
+    func testNoPriorityPairBreaksAProgramme() {
+        let groups = MuscleGroup.trainingGroups
+        var failures: [String] = []
+        for experience in Experience.allCases {
+            for goal in [Goal.muscleDevelopment, .strength, .general, .endurance] {
+                for days in [[1, 3, 5], [1, 2, 4, 5], [1, 2, 3, 4, 5, 6]] {
+                    for (i, first) in groups.enumerated() {
+                        for second in groups.dropFirst(i + 1) {
+                            let built = build(experience, goal, days: days, priority: [first, second])
+                            if built == nil || built?.errors.isEmpty == false {
+                                failures.append("\(experience) \(goal) \(days.count)d \(first)+\(second)")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(failures, [])
+    }
+
+    func testDeclaredReturnLastsFourWeeks() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func sets(_ daysAgo: Double?) -> Int {
+            let built = build(.advanced, .muscleDevelopment, days: [1, 3, 5],
+                              returningSince: daysAgo.map { now.addingTimeInterval(-$0 * 86_400) })
+            return built?.plan.days.flatMap(\.exercises).map(\.sets).max() ?? 0
+        }
+        XCTAssertEqual(sets(1), 3)
+        XCTAssertEqual(sets(27), 3)
+        XCTAssertEqual(sets(29), sets(nil))
+        XCTAssertGreaterThan(sets(nil), 3)
     }
 
     func testProgrammesMatchTheSharedGoldenOutput() throws {

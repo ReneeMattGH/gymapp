@@ -1,5 +1,9 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.ui.components.ReturningToggle
+import com.gymapp.android.ui.components.MuscleFocusPicker
+import com.gymapp.android.domain.programming.TrainingHistoryAnalyzer
+import com.gymapp.android.domain.MuscleGroup
 import androidx.compose.animation.animateColorAsState
 import android.Manifest
 import android.os.Build
@@ -122,6 +126,8 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
     }
     var avoid by remember { mutableStateOf(emptyList<String>()) }
     var limitations by remember { mutableStateOf("") }
+    var priority by remember { mutableStateOf(emptyList<MuscleGroup>()) }
+    var returning by remember { mutableStateOf(false) }
     var reminderTime by remember { mutableStateOf("18:00") }
     var remindersOn by remember { mutableStateOf(true) }
     var showReminderTimePicker by remember { mutableStateOf(false) }
@@ -148,6 +154,8 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
             minutes = preferences.sessionMinutes
             equipment = preferences.equipment.toSet() + Equipment.BODYWEIGHT
             avoid = preferences.avoidExercises
+            priority = preferences.priorityMuscles
+            returning = TrainingHistoryAnalyzer.isDeclaredReturning(preferences.returningSince, System.currentTimeMillis())
             reminderTime = preferences.reminderTime
         }
     }
@@ -219,6 +227,8 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
             equipment = Equipment.entries.filter { it == Equipment.BODYWEIGHT || equipment.contains(it) }.toSet(),
             avoid = avoid,
             limitations = limitations,
+            priorityMuscles = priority,
+            returning = returning,
             reminderTime = reminderTime,
             remindersOn = remindersOn,
         )
@@ -273,13 +283,19 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
         ) {
             when (step) {
                 0 -> AboutStep(name = name, onName = { name = it }, age = age, onAge = { age = it })
-                1 -> ExperienceStep(selected = experience, onSelect = { experience = it })
-                2 -> DirectionStep(
-                    goals = goals,
-                    onToggleGoal = ::toggleGoal,
-                    environment = environment,
-                    onSelectEnvironment = { environment = it },
-                )
+                1 -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
+                    ExperienceStep(selected = experience, onSelect = { experience = it })
+                    ReturningToggle(checked = returning, onChange = { returning = it })
+                }
+                2 -> Column(verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
+                    DirectionStep(
+                        goals = goals,
+                        onToggleGoal = ::toggleGoal,
+                        environment = environment,
+                        onSelectEnvironment = { environment = it },
+                    )
+                    MuscleFocusPicker(selected = priority, onChange = { priority = it })
+                }
                 3 -> ScheduleStep(
                     days = days,
                     onToggleDay = ::toggleDay,
@@ -314,6 +330,8 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
                         remindersOn = remindersOn,
                         reminderTime = reminderTime,
                         avoidCount = avoid.size,
+                        priority = priority,
+                        returning = returning,
                     )
                 }
                 else -> ReviewStep(
@@ -327,6 +345,8 @@ fun OnboardingFlow(model: FormaViewModel, state: FormaUiState) {
                     remindersOn = remindersOn,
                     reminderTime = reminderTime,
                     avoidCount = avoid.size,
+                    priority = priority,
+                    returning = returning,
                 )
             }
             Spacer(Modifier.height(Spacing.sm))
@@ -779,6 +799,8 @@ private fun ReviewStep(
     remindersOn: Boolean,
     reminderTime: String,
     avoidCount: Int,
+    priority: List<MuscleGroup>,
+    returning: Boolean,
 ) {
     val context = LocalContext.current
     val (reminderHour, reminderMinute) = Formatters.hourMinute(reminderTime)
@@ -820,6 +842,14 @@ private fun ReviewStep(
                     "Off"
                 },
             )
+            if (priority.isNotEmpty()) {
+                FormaDivider()
+                ReviewRow(icon = "target", label = "Focus", value = priority.joinToString(", ") { it.label })
+            }
+            if (returning) {
+                FormaDivider()
+                ReviewRow(icon = "arrow.clockwise", label = "Returning", value = "Gentler first four weeks")
+            }
             if (avoidCount > 0) {
                 FormaDivider()
                 ReviewRow(

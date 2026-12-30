@@ -175,6 +175,7 @@ struct TrainingProfileSummary: Equatable, Sendable {
     var supervisionNote: String?
     /// Recorded history ends more than four weeks ago.
     var isReturning: Bool = false
+    var priority: Set<MuscleGroup> = []
 
     static func make(
         profile: Profile,
@@ -216,9 +217,13 @@ struct TrainingProfileSummary: Equatable, Sendable {
         let weekdays = PlanGenerator.normaliseWeekdays(preferences.workoutDays, count: days)
 
         let history = TrainingHistoryAnalyzer.history(sessions: sessions, trainingDays: days, now: now)
-        if history.isReturning {
+        let declared = TrainingHistoryAnalyzer.isDeclaredReturning(since: preferences.returningSince, now: now)
+        let returning = history.isReturning || declared
+        if returning {
             factor *= 0.7
-            note = note ?? "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+            note = note ?? (history.isReturning
+                ? "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+                : "You said you are coming back after a break, so volume and effort start lower. Rebuild your plan after four weeks.")
         } else if history.isInconsistent {
             factor *= 0.85
         }
@@ -239,7 +244,10 @@ struct TrainingProfileSummary: Equatable, Sendable {
             volumeFactor: factor,
             maxDifficulty: maxDifficulty,
             supervisionNote: note,
-            isReturning: history.isReturning
+            isReturning: returning,
+            priority: goal == .mobility ? [] : Set((preferences.priorityMuscles ?? [])
+                .filter { MuscleGroup.trainingGroups.contains($0) }
+                .prefix(2))
         )
     }
 }
@@ -895,7 +903,8 @@ enum VolumeModel {
         group: MuscleGroup,
         experience: Experience,
         goal: Goal,
-        volumeFactor: Double
+        volumeFactor: Double,
+        priority: Bool = false
     ) -> (min: Double, max: Double) {
         let base: (Double, Double)
         switch experience {
@@ -905,6 +914,7 @@ enum VolumeModel {
         }
         var factor = GoalStyle.volumeFactor(goal) * volumeFactor
         if group.isSmallMuscle { factor *= 0.7 }
+        if priority { factor *= 1.25 }
         let minimum = max(3, (base.0 * factor).rounded())
         let maximum = max(minimum + 4, min(26, (base.1 * factor).rounded()))
         return (minimum, maximum)
@@ -941,7 +951,8 @@ enum VolumeModel {
                 group: group,
                 experience: summary.programmingExperience,
                 goal: summary.goal,
-                volumeFactor: summary.volumeFactor
+                volumeFactor: summary.volumeFactor,
+                priority: summary.priority.contains(group)
             )
             report[group] = MuscleVolume(
                 direct: direct[group] ?? 0,

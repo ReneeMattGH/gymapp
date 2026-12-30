@@ -30,7 +30,9 @@
    ],
    "avoid": [],
    "limitations": null,
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "B",
@@ -411,7 +413,12 @@
       }
      ]
     }
-   ]
+   ],
+   "priority": [
+    "chest",
+    "back"
+   ],
+   "returningDaysAgo": null
   },
   {
    "key": "C",
@@ -442,7 +449,9 @@
    ],
    "avoid": [],
    "limitations": null,
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "D",
@@ -467,7 +476,9 @@
    ],
    "avoid": [],
    "limitations": null,
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "E",
@@ -731,7 +742,9 @@
       }
      ]
     }
-   ]
+   ],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "F",
@@ -761,7 +774,9 @@
    ],
    "avoid": [],
    "limitations": null,
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "G",
@@ -795,7 +810,9 @@
     "dumbbell-bench-press"
    ],
    "limitations": "Sore lower back and shoulder pain when pressing overhead",
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
   },
   {
    "key": "H",
@@ -826,7 +843,42 @@
    ],
    "avoid": [],
    "limitations": null,
-   "history": []
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": null
+  },
+  {
+   "key": "I",
+   "description": "New account, says it is returning after a break",
+   "experience": "intermediate",
+   "age": 30,
+   "goals": [
+    "muscle-development"
+   ],
+   "secondaryGoals": [],
+   "weekdays": [
+    1,
+    2,
+    4,
+    5
+   ],
+   "minutes": 50,
+   "equipment": [
+    "bodyweight",
+    "dumbbells",
+    "barbell",
+    "kettlebell",
+    "resistance-band",
+    "cable",
+    "machine",
+    "bench",
+    "pull-up-bar"
+   ],
+   "avoid": [],
+   "limitations": null,
+   "history": [],
+   "priority": [],
+   "returningDaysAgo": 3
   }
  ]
 }

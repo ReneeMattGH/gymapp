@@ -52,7 +52,8 @@ enum ProgrammeEngine {
                 group: group,
                 experience: summary.programmingExperience,
                 goal: summary.goal,
-                volumeFactor: summary.volumeFactor
+                volumeFactor: summary.volumeFactor,
+                priority: summary.priority.contains(group)
             )
             context.volumeCaps[group] = target.max
         }
@@ -135,14 +136,32 @@ enum ProgrammeEngine {
                 PrescriptionRules.estimatedMinutes(exercises: chosen.map { ($0.prescription, $0.slot.role) })
             }
             let maximum = min(7, max(3, min(slots.essential.count + 2, PrescriptionRules.maxExercises(summary.programmingExperience))))
+            // A priority muscle that fits this session gets first claim on spare room.
+            let prioritySlots = MuscleGroup.trainingGroups
+                .filter { summary.priority.contains($0) && priorityFits($0, kind: kind) }
+                .map { SessionSlot(group: $0, pattern: nil, role: .accessory) }
+            let extras = prioritySlots + slots.extras
+            func isPriority(_ item: ChosenExercise) -> Bool {
+                item.exercise.primaryGroups.contains { summary.priority.contains($0) }
+            }
             var extraIndex = 0
             while estimatedNow() < preferences.sessionMinutes - 8,
-                  extraIndex < slots.extras.count,
+                  extraIndex < extras.count,
                   chosen.count < maximum {
                 let before = chosen.count
-                take(slots.extras[extraIndex])
+                take(extras[extraIndex])
                 extraIndex += 1
                 if chosen.count == before { continue }
+            }
+            // One extra set for priority muscles, before any general filler.
+            if !summary.isReturning, kind != .mobility {
+                let priorityCap = summary.programmingExperience == .beginner ? 3 : 5
+                for index in chosen.indices where isPriority(chosen[index]) && chosen[index].prescription.sets < priorityCap {
+                    chosen[index].prescription.sets += 1
+                    for group in chosen[index].exercise.primaryGroups {
+                        context.weeklySets[group, default: 0] += 1
+                    }
+                }
             }
             var guards = 0
             let fillerCap = summary.programmingExperience == .beginner ? 3 : 4
@@ -161,17 +180,20 @@ enum ProgrammeEngine {
                 guards += 1
             }
             guards = 0
-            while estimatedNow() > preferences.sessionMinutes, guards < 24 {
+            while estimatedNow() > preferences.sessionMinutes, guards < 40 {
+                // Time is taken from non-priority work first.
                 if chosen.count > 4 {
-                    chosen.removeLast()
+                    chosen.remove(at: chosen.lastIndex { !isPriority($0) } ?? chosen.count - 1)
                 } else if let index = chosen.lastIndex(where: {
-                    $0.slot.role != .primaryCompound && $0.prescription.sets > 2
+                    !isPriority($0) && $0.slot.role != .primaryCompound && $0.prescription.sets > 2
                 }) {
+                    chosen[index].prescription.sets -= 1
+                } else if let index = chosen.lastIndex(where: { !isPriority($0) && $0.prescription.sets > 2 }) {
                     chosen[index].prescription.sets -= 1
                 } else if let index = chosen.lastIndex(where: { $0.prescription.sets > 2 }) {
                     chosen[index].prescription.sets -= 1
                 } else if chosen.count > 2 {
-                    chosen.removeLast()
+                    chosen.remove(at: chosen.lastIndex { !isPriority($0) } ?? chosen.count - 1)
                 } else {
                     break
                 }
@@ -236,6 +258,7 @@ enum ProgrammeEngine {
         }
 
         guard days.contains(where: { !$0.isRestDay }) else { return nil }
+        relieveRecoveryConflicts(&days, catalog: catalog)
 
         let block = ProgressionPlanner.block(goal: summary.goal, experience: summary.programmingExperience)
         let baseName: String
@@ -405,6 +428,47 @@ enum ProgrammeEngine {
             }
         }
         return result.sorted { $0.displayOrder < $1.displayOrder }.prefix(limit).map { $0 }
+    }
+
+    /// Back-to-back days never both load a large muscle heavily: sets come off
+    /// the heavier day until the validator's limit holds.
+    private static func relieveRecoveryConflicts(_ days: inout [WorkoutDay], catalog: [Exercise]) {
+        let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for _ in 0..<40 {
+            guard let conflict = RecoveryModel.conflicts(days: days, catalog: catalog).first(where: {
+                $0.firstSets >= RecoveryModel.heavyThreshold && $0.secondSets >= RecoveryModel.heavyThreshold
+            }) else { return }
+            let weekday = conflict.firstSets > conflict.secondSets ? conflict.firstDay : conflict.secondDay
+            guard let day = days.firstIndex(where: { $0.weekday == weekday }) else { return }
+            func loads(_ item: WorkoutExercise) -> Bool {
+                guard let exercise = byID[item.exerciseId] else { return false }
+                return exercise.primaryGroups.contains(conflict.group)
+                    || exercise.secondaryMuscles.contains { $0.group == conflict.group }
+            }
+            if let index = days[day].exercises.lastIndex(where: { loads($0) && $0.sets > 2 }) {
+                days[day].exercises[index].sets -= 1
+            } else if days[day].exercises.count > 2, let index = days[day].exercises.lastIndex(where: loads) {
+                days[day].exercises.remove(at: index)
+                for position in days[day].exercises.indices { days[day].exercises[position].position = position }
+            } else {
+                return
+            }
+            days[day].estimatedMinutes = PrescriptionRules.estimatedMinutes(exercises: days[day].exercises.map {
+                (ProgrammePrescription(sets: $0.sets, repsMin: $0.repsMin, repsMax: $0.repsMax,
+                                       restSeconds: $0.restSeconds, rir: 0), SlotRole.accessory)
+            })
+        }
+    }
+
+    private static func priorityFits(_ group: MuscleGroup, kind: PlanKind) -> Bool {
+        switch kind {
+        case .full: true
+        case .upper: [.chest, .back, .shoulders, .arms].contains(group)
+        case .lower, .legs: [.quads, .hamstrings, .glutes, .calves].contains(group)
+        case .push: [.chest, .shoulders, .arms].contains(group)
+        case .pull: [.back, .shoulders, .arms].contains(group)
+        case .mobility: false
+        }
     }
 
     /// Accessory and isolation slots may follow the secondary goal; the main

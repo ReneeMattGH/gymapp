@@ -455,6 +455,10 @@ struct Preferences: Codable, Equatable, Sendable {
     var preferredExercises: [String]?
     var reminderTime: String
     var units: UnitSystem
+    /// Up to two muscle groups that get extra weekly work.
+    var priorityMuscles: [MuscleGroup]?
+    /// When the user said they are coming back from a break.
+    var returningSince: Date?
 
     init(
         userId: String,
@@ -464,7 +468,9 @@ struct Preferences: Codable, Equatable, Sendable {
         avoidExercises: [String] = [],
         preferredExercises: [String]? = nil,
         reminderTime: String = "18:00",
-        units: UnitSystem = .kg
+        units: UnitSystem = .kg,
+        priorityMuscles: [MuscleGroup]? = nil,
+        returningSince: Date? = nil
     ) {
         self.userId = userId
         self.workoutDays = workoutDays
@@ -474,6 +480,8 @@ struct Preferences: Codable, Equatable, Sendable {
         self.preferredExercises = preferredExercises
         self.reminderTime = reminderTime
         self.units = units
+        self.priorityMuscles = priorityMuscles
+        self.returningSince = returningSince
     }
 }
 

@@ -156,7 +156,9 @@ object ProgrammeEngine {
             recentUsage = recentExerciseIds(sessions, now),
         )
         for (group in ProgrammeGroups.training) {
-            val target = VolumeModel.target(group, summary.programmingExperience, summary.goal, summary.volumeFactor)
+            val target = VolumeModel.target(
+                group, summary.programmingExperience, summary.goal, summary.volumeFactor, group in summary.priority,
+            )
             context.volumeCaps[group] = target.second
         }
 
@@ -228,9 +230,14 @@ object ProgrammeEngine {
             }
 
             slotPlan.first.forEach { take(it) }
+            // A priority muscle that fits this session gets first claim on spare room.
+            val prioritySlots = ProgrammeGroups.training
+                .filter { it in summary.priority && priorityFits(it, kind) }
+                .map { SessionSlot(it, null, SlotRole.ACCESSORY) }
             fit(
                 chosen = chosen,
-                extras = slotPlan.second,
+                kind = kind,
+                extras = prioritySlots + slotPlan.second,
                 take = { take(it) },
                 context = context,
                 targetMinutes = preferences.sessionMinutes,
@@ -291,6 +298,7 @@ object ProgrammeEngine {
         }
 
         if (days.none { !it.isRestDay }) return null
+        relieveRecoveryConflicts(days, catalog)
 
         val block = ProgressionPlanner.block(summary.goal, summary.programmingExperience)
         val baseName = when (profile.experience) {
@@ -416,6 +424,7 @@ object ProgrammeEngine {
 
     private fun fit(
         chosen: MutableList<Chosen>,
+        kind: PlanKind,
         extras: List<SessionSlot>,
         take: (SessionSlot) -> Unit,
         context: SelectionContext,
@@ -431,6 +440,21 @@ object ProgrammeEngine {
             take(extras[extraIndex])
             extraIndex += 1
             if (chosen.size == before) continue
+        }
+
+        fun isPriority(item: Chosen) = item.exercise.primaryGroups.any { it in summary.priority }
+        fun addSet(index: Int) {
+            chosen[index].prescription = chosen[index].prescription.copy(sets = chosen[index].prescription.sets + 1)
+            chosen[index].exercise.primaryGroups.forEach { group ->
+                context.weeklySets[group] = (context.weeklySets[group] ?: 0.0) + 1
+            }
+        }
+        // One extra set for priority muscles, before any general filler.
+        if (!summary.isReturning && kind != PlanKind.MOBILITY) {
+            val priorityCap = if (summary.programmingExperience == com.gymapp.android.domain.Experience.BEGINNER) 3 else 5
+            chosen.indices.forEach { index ->
+                if (isPriority(chosen[index]) && chosen[index].prescription.sets < priorityCap) addSet(index)
+            }
         }
 
         var guardCount = 0
@@ -455,14 +479,20 @@ object ProgrammeEngine {
         fun dropSet(index: Int) {
             chosen[index].prescription = chosen[index].prescription.copy(sets = chosen[index].prescription.sets - 1)
         }
-        while (total() > targetMinutes && guardCount < 24) {
-            val accessory = chosen.indexOfLast { it.slot.role != SlotRole.PRIMARY_COMPOUND && it.prescription.sets > 2 }
+        while (total() > targetMinutes && guardCount < 40) {
+            // Time is taken from non-priority work first.
+            val accessory = chosen.indexOfLast {
+                !isPriority(it) && it.slot.role != SlotRole.PRIMARY_COMPOUND && it.prescription.sets > 2
+            }
+            val other = chosen.indexOfLast { !isPriority(it) && it.prescription.sets > 2 }
             val any = chosen.indexOfLast { it.prescription.sets > 2 }
+            val removable = chosen.indexOfLast { !isPriority(it) }.let { if (it < 0) chosen.lastIndex else it }
             when {
-                chosen.size > 4 -> chosen.removeAt(chosen.lastIndex)
+                chosen.size > 4 -> chosen.removeAt(removable)
                 accessory >= 0 -> dropSet(accessory)
+                other >= 0 -> dropSet(other)
                 any >= 0 -> dropSet(any)
-                chosen.size > 2 -> chosen.removeAt(chosen.lastIndex)
+                chosen.size > 2 -> chosen.removeAt(removable)
                 else -> break
             }
             guardCount += 1
@@ -491,6 +521,52 @@ object ProgrammeEngine {
             }
         }
         return result.sortedBy { it.programmeOrder }.take(limit)
+    }
+
+    /**
+     * Back-to-back days never both load a large muscle heavily: sets come off
+     * the heavier day until the validator's limit holds.
+     */
+    private fun relieveRecoveryConflicts(days: MutableList<WorkoutDay>, catalog: List<Exercise>) {
+        val byId = catalog.associateBy { it.id }
+        repeat(40) {
+            val conflict = RecoveryModel.conflicts(days, catalog).firstOrNull {
+                it.firstSets >= RecoveryModel.HEAVY_THRESHOLD && it.secondSets >= RecoveryModel.HEAVY_THRESHOLD
+            } ?: return
+            val weekday = if (conflict.firstSets > conflict.secondSets) conflict.firstDay else conflict.secondDay
+            val day = days.indexOfFirst { it.weekday == weekday }
+            if (day < 0) return
+            fun loads(item: WorkoutExercise): Boolean {
+                val exercise = byId[item.exerciseId] ?: return false
+                return conflict.group in exercise.primaryGroups ||
+                    exercise.secondaryMuscles.any { it.group == conflict.group }
+            }
+            val exercises = days[day].exercises.toMutableList()
+            val index = exercises.indexOfLast { loads(it) && it.sets > 2 }
+            val removable = exercises.indexOfLast { loads(it) }
+            when {
+                index >= 0 -> exercises[index] = exercises[index].copy(sets = exercises[index].sets - 1)
+                exercises.size > 2 && removable >= 0 -> exercises.removeAt(removable)
+                else -> return
+            }
+            val numbered = exercises.mapIndexed { position, item -> item.copy(position = position) }
+            days[day] = days[day].copy(
+                exercises = numbered,
+                estimatedMinutes = PrescriptionRules.estimatedMinutes(
+                    numbered.map { ProgrammePrescription(it.sets, it.repsMin, it.repsMax, it.restSeconds, 0) },
+                ),
+            )
+        }
+    }
+
+    private fun priorityFits(group: MuscleGroup, kind: PlanKind): Boolean = when (kind) {
+        PlanKind.FULL -> true
+        PlanKind.UPPER -> group in setOf(MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS, MuscleGroup.ARMS)
+        PlanKind.LOWER, PlanKind.LEGS ->
+            group in setOf(MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.GLUTES, MuscleGroup.CALVES)
+        PlanKind.PUSH -> group in setOf(MuscleGroup.CHEST, MuscleGroup.SHOULDERS, MuscleGroup.ARMS)
+        PlanKind.PULL -> group in setOf(MuscleGroup.BACK, MuscleGroup.SHOULDERS, MuscleGroup.ARMS)
+        PlanKind.MOBILITY -> false
     }
 
     /** Accessory and isolation slots may follow the secondary goal; main lifts never do. */

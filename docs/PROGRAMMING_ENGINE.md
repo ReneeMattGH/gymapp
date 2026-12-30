@@ -235,8 +235,26 @@ step only when every set at the top weight reached the top of the range.
 
 ### Known gaps
 
-* No muscle-priority setting (for example "chest and back first").
-* "Returning" is only detected from in-app history; a new account cannot declare it.
 * No time-based prescription for holds.
 * The 60-exercise library limits home training: no row without a bench or bar,
   little direct hamstring or calf work.
+
+## 15. Muscle priority and declared return
+
+Both are stored with the training preferences (database migration
+`v4_training_priorities` on iOS, Room 1→2 on Android). Plans pick them up when
+they are built or rebuilt.
+
+**Muscle priority** (up to two groups; ignored for a mobility goal): weekly
+volume range ×1.25; an extra accessory slot when a session has room; one extra
+set per exercise for the group (at most 3 for beginners, 5 otherwise, none when
+returning); time is trimmed from other work first.
+
+**Coming back after a break**: counts for 28 days from the day it is switched
+on, with the same effect as a history gap (section 14). Saving again while it is
+active does not extend it. The plan stays gentle until it is rebuilt.
+
+**Recovery relief**: if back-to-back days would both load a large muscle with
+12 or more weighted sets, sets come off the heavier day.
+
+These factors are heuristics and have not been reviewed by a coach.

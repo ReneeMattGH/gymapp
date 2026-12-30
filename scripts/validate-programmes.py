@@ -79,6 +79,8 @@ for person in profiles:
                 fail(f"{name} loads the lower back despite the note")
             if not (1 <= sets <= 5 and low <= high and 30 <= rest <= 180):
                 fail(f"{name} prescription out of bounds: {sets}x{low}-{high} rest {rest}")
+            if person.get("returningDaysAgo") is not None and (sets > 3 or rir < 2):
+                fail(f"{name} is not conservative enough after a break: {sets} sets, RIR {rir}")
             if person["experience"] == "beginner" and (rir < 2 or sets > 3):
                 fail(f"{name} too intense for a beginner: {sets} sets, RIR {rir}")
             primary = {GROUP[m] for m in exercise["primaryMuscles"]}

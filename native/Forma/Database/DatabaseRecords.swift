@@ -88,6 +88,7 @@ struct PreferencesRecord: Codable, FetchableRecord, PersistableRecord {
         case preferredExercises = "preferred_exercises"
         case reminderTime = "reminder_time", units
         case updatedAt = "updated_at"
+        case priorityMuscles = "priority_muscles", returningSince = "returning_since"
     }
 
     var userId: String
@@ -99,6 +100,8 @@ struct PreferencesRecord: Codable, FetchableRecord, PersistableRecord {
     var reminderTime: String
     var units: String
     var updatedAt: Date
+    var priorityMuscles: String
+    var returningSince: Date?
 
     init(preferences: Preferences, updatedAt: Date = StoredTimestamp.now()) throws {
         userId = preferences.userId
@@ -109,6 +112,8 @@ struct PreferencesRecord: Codable, FetchableRecord, PersistableRecord {
         preferredExercises = try RecordCoding.encodeJSON(preferences.preferredExercises ?? [])
         reminderTime = preferences.reminderTime
         units = preferences.units.rawValue
+        priorityMuscles = try RecordCoding.encodeJSON(preferences.priorityMuscles ?? [])
+        returningSince = preferences.returningSince
         self.updatedAt = updatedAt
     }
 
@@ -124,7 +129,12 @@ struct PreferencesRecord: Codable, FetchableRecord, PersistableRecord {
                 return decoded.isEmpty ? nil : decoded
             }(),
             reminderTime: reminderTime,
-            units: try decodeEnum(UnitSystem.self, units, field: "user_preferences.units")
+            units: try decodeEnum(UnitSystem.self, units, field: "user_preferences.units"),
+            priorityMuscles: try {
+                let value = try RecordCoding.decodeJSON([MuscleGroup].self, from: priorityMuscles, field: "user_preferences.priority_muscles")
+                return value.isEmpty ? nil : value
+            }(),
+            returningSince: returningSince
         )
     }
 }

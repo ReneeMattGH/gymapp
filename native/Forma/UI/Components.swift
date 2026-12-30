@@ -221,6 +221,53 @@ struct BarRow: View {
     }
 }
 
+/// Up to two muscle groups that get extra weekly work.
+struct MuscleFocusPicker: View {
+    @Binding var selected: [MuscleGroup]
+    @Environment(\.formaPalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Text("Muscle focus · up to two")
+                .font(FormaFont.bodyFont(14, weight: .semibold))
+                .foregroundStyle(palette.text)
+            Text("Optional. These get extra weekly sets.")
+                .font(FormaFont.bodyFont(12))
+                .foregroundStyle(palette.textSecondary)
+            FlowLayout(spacing: Spacing.sm, lineSpacing: Spacing.sm) {
+                ForEach(MuscleGroup.trainingGroups) { group in
+                    let on = selected.contains(group)
+                    FormaChip(label: group.label, selected: on, disabled: !on && selected.count >= 2) {
+                        if on { selected.removeAll { $0 == group } } else { selected.append(group) }
+                    }
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ReturningToggle: View {
+    @Binding var isOn: Bool
+    @Environment(\.formaPalette) private var palette
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Coming back after a break")
+                    .font(FormaFont.bodyFont(14, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                Text("Starts with fewer sets and easier effort for four weeks.")
+                    .font(FormaFont.bodyFont(12))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .tint(palette.accent)
+    }
+}
+
 // MARK: - Surfaces
 
 struct FormaCard<Content: View>: View {

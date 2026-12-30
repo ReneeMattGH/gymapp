@@ -1,5 +1,9 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.ui.components.ReturningToggle
+import com.gymapp.android.ui.components.MuscleFocusPicker
+import com.gymapp.android.domain.programming.TrainingHistoryAnalyzer
+import com.gymapp.android.domain.MuscleGroup
 import com.gymapp.android.domain.TrainingStats
 import com.gymapp.android.ui.components.GroupCard
 import com.gymapp.android.ui.components.StatStrip
@@ -605,6 +609,8 @@ fun PreferencesScreen(
     var equipment by remember { mutableStateOf(setOf(Equipment.BODYWEIGHT)) }
     var units by remember { mutableStateOf(UnitSystem.KG) }
     var avoid by remember { mutableStateOf(listOf<String>()) }
+    var priority by remember { mutableStateOf(listOf<MuscleGroup>()) }
+    var returning by remember { mutableStateOf(false) }
     var showAvoid by remember { mutableStateOf(false) }
     var didHydrate by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -628,6 +634,8 @@ fun PreferencesScreen(
             equipment = preferences.equipment.toSet() + Equipment.BODYWEIGHT
             units = preferences.units
             avoid = preferences.avoidExercises
+            priority = preferences.priorityMuscles
+            returning = TrainingHistoryAnalyzer.isDeclaredReturning(preferences.returningSince, System.currentTimeMillis())
         }
     }
 
@@ -680,13 +688,17 @@ fun PreferencesScreen(
             equipment = Equipment.entries.filter { it == Equipment.BODYWEIGHT || equipment.contains(it) },
             avoidExercises = avoid,
             units = units,
+            priorityMuscles = priority,
+            returningSince = TrainingHistoryAnalyzer.returningSince(
+                state.preferences?.returningSince, returning, System.currentTimeMillis(),
+            ),
         )
         model.saveTrainingProfile(nextProfile, nextPreferences) { message ->
             saving = false
             if (message != null) {
                 error = message
             } else {
-                notice = "Saved. Rebuild your plan if the schedule or equipment changed."
+                notice = "Saved. Rebuild your plan to apply changes."
             }
         }
     }
@@ -771,6 +783,8 @@ fun PreferencesScreen(
                     label = "Injuries or limitations (optional)",
                     placeholder = "e.g. right shoulder is sensitive overhead",
                 )
+                MuscleFocusPicker(selected = priority, onChange = { priority = it })
+                ReturningToggle(checked = returning, onChange = { returning = it })
             }
 
             PreferenceSection(title = "Schedule") {

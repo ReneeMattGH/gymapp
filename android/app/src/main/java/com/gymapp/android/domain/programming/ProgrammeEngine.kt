@@ -178,6 +178,7 @@ data class TrainingProfileSummary(
     val supervisionNote: String?,
     /** Recorded history ends more than four weeks ago. */
     val isReturning: Boolean = false,
+    val priority: Set<MuscleGroup> = emptySet(),
 ) {
     companion object {
         fun make(
@@ -224,9 +225,15 @@ data class TrainingProfileSummary(
             val weekdays = PlanGenerator.normaliseWeekdays(preferences.workoutDays, days)
 
             val history = TrainingHistoryAnalyzer.history(sessions, days, now)
-            if (history.isReturning) {
+            val declared = TrainingHistoryAnalyzer.isDeclaredReturning(preferences.returningSince, now)
+            val returning = history.isReturning || declared
+            if (returning) {
                 factor *= 0.7
-                note = note ?: "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+                note = note ?: if (history.isReturning) {
+                    "Your last recorded session was more than four weeks ago, so volume and effort start lower. Build back over two or three weeks."
+                } else {
+                    "You said you are coming back after a break, so volume and effort start lower. Rebuild your plan after four weeks."
+                }
             } else if (history.isInconsistent) {
                 factor *= 0.85
             }
@@ -245,7 +252,9 @@ data class TrainingProfileSummary(
                 volumeFactor = factor,
                 maxDifficulty = maxDifficulty,
                 supervisionNote = note,
-                isReturning = history.isReturning,
+                isReturning = returning,
+                priority = if (goal == Goal.MOBILITY) emptySet() else preferences.priorityMuscles
+                    .filter { it in ProgrammeGroups.training }.take(2).toSet(),
             )
         }
     }
@@ -781,7 +790,13 @@ object PrescriptionRules {
 // MARK: Volume and recovery
 
 object VolumeModel {
-    fun target(group: MuscleGroup, experience: Experience, goal: Goal, volumeFactor: Double): Pair<Double, Double> {
+    fun target(
+        group: MuscleGroup,
+        experience: Experience,
+        goal: Goal,
+        volumeFactor: Double,
+        priority: Boolean = false,
+    ): Pair<Double, Double> {
         val base = when (experience) {
             Experience.BEGINNER -> 8.0 to 14.0
             Experience.INTERMEDIATE -> 10.0 to 18.0
@@ -789,6 +804,7 @@ object VolumeModel {
         }
         var factor = GoalStyle.volumeFactor(goal) * volumeFactor
         if (group.isSmallMuscle) factor *= 0.7
+        if (priority) factor *= 1.25
         val minimum = maxOf(3.0, Math.round(base.first * factor).toDouble())
         val maximum = maxOf(minimum + 4, minOf(26.0, Math.round(base.second * factor).toDouble()))
         return minimum to maximum
@@ -814,7 +830,9 @@ object VolumeModel {
         }
         val report = mutableMapOf<MuscleGroup, MuscleVolume>()
         for (group in ProgrammeGroups.training) {
-            val target = target(group, summary.programmingExperience, summary.goal, summary.volumeFactor)
+            val target = target(
+                group, summary.programmingExperience, summary.goal, summary.volumeFactor, group in summary.priority,
+            )
             report[group] = MuscleVolume(
                 direct = direct[group] ?: 0.0,
                 indirect = indirect[group] ?: 0.0,
@@ -1020,6 +1038,18 @@ object TrainingHistoryAnalyzer {
         val back = listOf("lower back", "back pain", "spine", "disc").any { text.contains(it) }
         if (!back || !ExerciseSelectionEngine.describesProblem(text)) return emptySet()
         return setOf("barbell-back-squat", "romanian-deadlift", "single-leg-rdl", "kettlebell-swing")
+    }
+
+    private const val RETURN_WINDOW = 28 * 86_400_000L
+
+    /** A declared return counts for four weeks from the day it was set. */
+    fun isDeclaredReturning(since: Long?, now: Long): Boolean = since != null && now - since < RETURN_WINDOW
+
+    /** The date to store: an active one is kept so saving again does not extend it. */
+    fun returningSince(previous: Long?, selected: Boolean, now: Long): Long? = when {
+        !selected -> null
+        isDeclaredReturning(previous, now) -> previous
+        else -> now
     }
 
     data class History(val isReturning: Boolean = false, val isInconsistent: Boolean = false)

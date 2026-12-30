@@ -1,5 +1,7 @@
 package com.gymapp.android.data.local
 
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
@@ -18,7 +20,7 @@ import androidx.room.RoomDatabase
         RemindersEntity::class,
         SettingEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class FormaDatabase : RoomDatabase() {
@@ -39,7 +41,15 @@ abstract class FormaDatabase : RoomDatabase() {
                 context.applicationContext,
                 FormaDatabase::class.java,
                 "forma.db",
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
         }
+    }
+}
+
+/** Adds muscle priority and the returning-after-a-break date. Existing rows are kept. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE user_preferences ADD COLUMN priorityMuscles TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE user_preferences ADD COLUMN returningSince INTEGER")
     }
 }

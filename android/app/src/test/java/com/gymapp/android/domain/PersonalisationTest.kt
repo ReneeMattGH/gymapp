@@ -1,6 +1,7 @@
 package com.gymapp.android.domain
 
 import com.gymapp.android.domain.programming.ProgrammeEngine
+import com.gymapp.android.domain.programming.ProgrammeGroups
 import com.gymapp.android.domain.programming.ProgressionAdvisor
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -58,6 +59,9 @@ class PersonalisationTest {
             sessionMinutes = person.getValue("minutes").jsonPrimitive.int,
             equipment = person.strings("equipment").map { decode<Equipment>(it) },
             avoidExercises = person.strings("avoid"),
+            priorityMuscles = person.strings("priority").map { decode<MuscleGroup>(it) },
+            returningSince = (person["returningDaysAgo"] as? JsonPrimitive)?.contentOrNull
+                ?.let { now - it.toLong() * 86_400_000L },
         )
         val sessions = person.getValue("history").jsonArray.mapIndexed { index, element ->
             val past = element.jsonObject
@@ -120,6 +124,55 @@ class PersonalisationTest {
         assertEquals(ProgressionAdvisor.Advice(ProgressionAdvisor.Kind.HOLD, 100.0), advise(session(2, 6, 3)))
         assertEquals(ProgressionAdvisor.Advice(ProgressionAdvisor.Kind.RETURNING, 90.0), advise(session(40, 12, 3)))
         assertEquals(null, advise())
+    }
+
+    private fun build(
+        experience: Experience, goal: Goal, days: List<Int>,
+        priority: List<MuscleGroup> = emptyList(), returningSince: Long? = null,
+    ) = ProgrammeEngine.build(
+        "u",
+        Profile(
+            id = "u", name = "u", age = 30, experience = experience, environment = TrainingEnvironment.GYM,
+            goals = listOf(goal), onboardingCompleted = true, createdAt = now,
+        ),
+        Preferences(
+            userId = "u", workoutDays = days, sessionMinutes = 60, equipment = Equipment.entries.toList(),
+            priorityMuscles = priority, returningSince = returningSince,
+        ),
+        catalog, emptyList(), now,
+    )
+
+    @Test
+    fun `no priority pair breaks a programme`() {
+        val groups = ProgrammeGroups.training
+        val failures = mutableListOf<String>()
+        for (experience in Experience.entries) {
+            for (goal in listOf(Goal.MUSCLE, Goal.STRENGTH, Goal.GENERAL, Goal.ENDURANCE)) {
+                for (days in listOf(listOf(1, 3, 5), listOf(1, 2, 4, 5), listOf(1, 2, 3, 4, 5, 6))) {
+                    groups.forEachIndexed { i, first ->
+                        groups.drop(i + 1).forEach { second ->
+                            val built = build(experience, goal, days, listOf(first, second))
+                            if (built == null || built.errors.isNotEmpty()) {
+                                failures.add("$experience $goal ${days.size}d $first+$second")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    @Test
+    fun `a declared return lasts four weeks`() {
+        fun sets(daysAgo: Int?) = build(
+            Experience.ADVANCED, Goal.MUSCLE, listOf(1, 3, 5),
+            returningSince = daysAgo?.let { now - it * 86_400_000L },
+        )!!.plan.days.flatMap { it.exercises }.maxOf { it.sets }
+        assertEquals(3, sets(1))
+        assertEquals(3, sets(27))
+        assertEquals(sets(null), sets(29))
+        assert(sets(null) > 3)
     }
 
     @Test

@@ -277,6 +277,10 @@ data class Preferences(
     val preferredExercises: List<String>? = null,
     val reminderTime: String = "18:00",
     val units: UnitSystem = UnitSystem.KG,
+    /** Up to two muscle groups that get extra weekly work. */
+    val priorityMuscles: List<MuscleGroup> = emptyList(),
+    /** When the user said they are coming back from a break (epoch millis). */
+    val returningSince: Long? = null,
 )
 
 @Serializable
