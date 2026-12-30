@@ -85,7 +85,7 @@ class WidgetCopyTest {
 
         assertEquals("GET STARTED", copy.eyebrow)
         assertEquals("Build your plan", copy.title)
-        assertEquals("Open Forma", copy.cta)
+        assertEquals("Open Elha", copy.cta)
         assertEquals(WidgetCtaIcon.ARROW_UP_RIGHT, copy.ctaIcon)
         assertEquals(AppDeepLink.TODAY, copy.deepLink)
     }

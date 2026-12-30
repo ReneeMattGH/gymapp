@@ -72,7 +72,7 @@ struct LaunchView: View {
             BrandMark(size: 58, color: palette.accentText)
                 .scaleEffect(pulse ? 1.04 : 0.98)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulse)
-            Text("FORMA")
+            Text("ELHA")
                 .font(FormaFont.displayFont(17, weight: .bold))
                 .tracking(5)
                 .foregroundStyle(palette.text)

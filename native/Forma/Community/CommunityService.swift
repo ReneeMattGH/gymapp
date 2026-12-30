@@ -1,7 +1,7 @@
 import Foundation
 
 /// Everything the Community feature needs from the backend. Every method maps
-/// to an authenticated route on the Forma backend; the client never writes
+/// to an authenticated route on the Elha backend; the client never writes
 /// community tables directly, so blocks, age rules, suspension, privacy and
 /// admin checks are all enforced server-side.
 protocol CommunityServicing: AnyObject {

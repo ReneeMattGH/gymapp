@@ -203,7 +203,7 @@ enum Radius {
 
 // MARK: - Brand mark
 
-/// The Forma mark: an open arc with a crossbar and a dot, drawn in code so it
+/// The Elha mark: an open arc with a crossbar and a dot, drawn in code so it
 /// stays crisp at any size.
 struct BrandMark: View {
     var size: CGFloat = 28
@@ -254,14 +254,14 @@ struct Wordmark: View {
         HStack(spacing: Spacing.sm) {
             BrandMark(size: compact ? 22 : 28, color: palette.accentText)
             if !compact {
-                Text("FORMA")
+                Text("ELHA")
                     .font(FormaFont.displayFont(19, weight: .bold))
                     .tracking(3)
                     .foregroundStyle(palette.text)
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Forma")
+        .accessibilityLabel("Elha")
     }
 }
 

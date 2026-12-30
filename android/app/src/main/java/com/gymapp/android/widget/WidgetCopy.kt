@@ -48,7 +48,7 @@ data class WidgetStateCopy(
                     eyebrow = "RECOVERY",
                     title = today.title ?: "Rest day",
                     detail = today.nextTitle?.let { "Next: $it" } ?: "Recovery is part of the programme.",
-                    cta = "Open Forma",
+                    cta = "Open Elha",
                     ctaIcon = WidgetCtaIcon.ARROW_UP_RIGHT,
                     deepLink = AppDeepLink.TODAY,
                 )
@@ -65,8 +65,8 @@ data class WidgetStateCopy(
                 WidgetTodayState.NO_PLAN -> WidgetStateCopy(
                     eyebrow = "GET STARTED",
                     title = "Build your plan",
-                    detail = "Add your plan in Forma to see today's focus and weekly progress.",
-                    cta = "Open Forma",
+                    detail = "Add your plan in Elha to see today's focus and weekly progress.",
+                    cta = "Open Elha",
                     ctaIcon = WidgetCtaIcon.ARROW_UP_RIGHT,
                     deepLink = AppDeepLink.TODAY,
                 )

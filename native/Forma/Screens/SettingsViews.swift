@@ -65,7 +65,7 @@ struct RemindersView: View {
                         save()
                     }
                     NoticeBanner(
-                        message: "iOS may defer or silence notifications depending on Focus modes and system settings. Forma reports what the system confirmed, not what it hopes was scheduled.",
+                        message: "iOS may defer or silence notifications depending on Focus modes and system settings. Elha reports what the system confirmed, not what it hopes was scheduled.",
                         systemImage: "info.circle"
                     )
                 }
@@ -116,7 +116,7 @@ struct RemindersView: View {
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 12))
                     .foregroundStyle(palette.textTertiary)
-                Text("\(pendingCount) Forma reminder\(pendingCount == 1 ? "" : "s") currently scheduled")
+                Text("\(pendingCount) Elha reminder\(pendingCount == 1 ? "" : "s") currently scheduled")
                     .font(FormaFont.bodyFont(10.5))
                     .foregroundStyle(palette.textTertiary)
             }
@@ -126,9 +126,9 @@ struct RemindersView: View {
     private var permissionMessage: String {
         switch status {
         case .authorized, .provisional, .ephemeral:
-            "Notifications are allowed. Saving replaces every existing Forma reminder with the schedule below."
+            "Notifications are allowed. Saving replaces every existing Elha reminder with the schedule below."
         case .denied:
-            "Notifications are denied for Forma. Nothing will be scheduled until you allow them in iOS Settings."
+            "Notifications are denied for Elha. Nothing will be scheduled until you allow them in iOS Settings."
         default:
             "Saving with reminders on will ask iOS for permission. If you decline, nothing is scheduled and we will say so."
         }
@@ -333,11 +333,11 @@ struct HealthView: View {
                 PageHeading(
                     eyebrow: "Apple Health",
                     title: "Optional context",
-                    subtitle: "Read-only access to workouts, energy, steps, and heart rate. Forma never writes to Health."
+                    subtitle: "Read-only access to workouts, energy, steps, and heart rate. Elha never writes to Health."
                 )
                 if !model.healthAvailable {
                     NoticeBanner(
-                        message: "HealthKit is not available on this device. Forma works fully without it.",
+                        message: "HealthKit is not available on this device. Elha works fully without it.",
                         systemImage: "exclamationmark.triangle",
                         accent: false
                     )
@@ -381,7 +381,7 @@ struct HealthView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Forma stops reading Health data and clears what it last showed. Your Health records are untouched, and iOS permissions can be changed in Settings.")
+            Text("Elha stops reading Health data and clears what it last showed. Your Health records are untouched, and iOS permissions can be changed in Settings.")
         }
     }
 
@@ -396,8 +396,8 @@ struct HealthView: View {
                 )
             }
             Text(model.healthOptIn
-                 ? "Forma will request read access once and then fetch the last seven days when you refresh."
-                 : "Connect Apple Health to see recent workouts, active energy, steps, and heart rate alongside Forma.")
+                 ? "Elha will request read access once and then fetch the last seven days when you refresh."
+                 : "Connect Apple Health to see recent workouts, active energy, steps, and heart rate alongside Elha.")
                 .font(FormaFont.bodyFont(12.5))
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -425,7 +425,7 @@ struct HealthView: View {
                 Image(systemName: "lock.shield")
                     .font(.system(size: 11))
                     .foregroundStyle(palette.textTertiary)
-                Text("Apple Health data stays on this device. It is shown only here and is never uploaded to Forma's servers or shared with the community.")
+                Text("Apple Health data stays on this device. It is shown only here and is never uploaded to Elha's servers or shared with the community.")
                     .font(FormaFont.bodyFont(10.5))
                     .foregroundStyle(palette.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

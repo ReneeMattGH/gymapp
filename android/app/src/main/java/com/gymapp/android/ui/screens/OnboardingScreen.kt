@@ -667,7 +667,7 @@ private fun PreferencesStep(
                 placeholder = "e.g. left knee feels sensitive on deep squats",
             )
             Text(
-                "Forma does not diagnose or treat injuries. For persistent pain, see a qualified professional.",
+                "Elha does not diagnose or treat injuries. For persistent pain, see a qualified professional.",
                 style = bodyFont(11f),
                 color = colors.textTertiary,
             )
@@ -830,7 +830,7 @@ private fun ReviewStep(
             }
         }
         NoticeBanner(
-            message = "Forma provides general fitness guidance, not medical advice. Stop any activity that causes pain, dizziness, or unusual shortness of breath, and seek appropriate professional help.",
+            message = "Elha provides general fitness guidance, not medical advice. Stop any activity that causes pain, dizziness, or unusual shortness of breath, and seek appropriate professional help.",
             icon = "heart.text.square",
             accent = true,
         )
@@ -959,7 +959,7 @@ private fun CommunityOnboardingStep(model: FormaViewModel, community: CommunityU
 
         OnboardingNote(
             icon = "location.slash",
-            text = "Community is optional. Skip this and choose a gym or area later. Forma does not request location permission for Community.",
+            text = "Community is optional. Skip this and choose a gym or area later. Elha does not request location permission for Community.",
         )
     }
 }
@@ -1054,7 +1054,7 @@ fun PlanReadyScreen(state: FormaUiState, outcome: OnboardingOutcome, onEnter: ()
                 color = colors.textTertiary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            PrimaryButton(title = "Enter Forma", icon = "arrow.right", onClick = onEnter)
+            PrimaryButton(title = "Enter Elha", icon = "arrow.right", onClick = onEnter)
         }
     }
 }

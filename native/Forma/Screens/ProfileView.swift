@@ -27,11 +27,11 @@ struct ProfileView: View {
                     appearanceCard
                     appSection
                     NoticeBanner(
-                        message: "Forma gives general fitness guidance, not medical advice. It cannot diagnose injuries or replace a clinician.",
+                        message: "Elha gives general fitness guidance, not medical advice. It cannot diagnose injuries or replace a clinician.",
                         systemImage: "heart.text.square"
                     )
                     dangerZone
-                    Text("Forma \(version) · Local database")
+                    Text("Elha \(version) · Local database")
                         .font(FormaFont.bodyFont(10))
                         .foregroundStyle(palette.textTertiary)
                         .frame(maxWidth: .infinity)
@@ -221,7 +221,7 @@ struct ProfileView: View {
 
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader(title: "Forma account")
+            SectionHeader(title: "Elha account")
             GroupCard {
                 NavigationLink {
                     AccountView()
@@ -339,7 +339,7 @@ struct ProfileView: View {
             NavigationLink {
                 HelpView()
             } label: {
-                settingsRow(icon: "questionmark.circle", title: "How Forma works", detail: "Features, workouts, logging, and data")
+                settingsRow(icon: "questionmark.circle", title: "How Elha works", detail: "Features, workouts, logging, and data")
             }
             .buttonStyle(PressableScaleStyle())
             if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -748,7 +748,7 @@ struct ProfileAvatar: View {
 
     private var initial: String {
         let name = profile?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return name.first.map { String($0).uppercased() } ?? "F"
+        return name.first.map { String($0).uppercased() } ?? "E"
     }
 
     var body: some View {

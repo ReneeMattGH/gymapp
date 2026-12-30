@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 /**
- * Community state for the Android client. Every record comes from the Forma
+ * Community state for the Android client. Every record comes from the Elha
  * backend; nothing is generated or cached locally except in memory.
  */
 data class CommunityUiState(

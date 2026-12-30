@@ -8,13 +8,13 @@ struct HelpView: View {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 PageHeading(
                     eyebrow: "Help",
-                    title: "How Forma works",
+                    title: "How Elha works",
                     subtitle: "Every number comes from your plan, your equipment, and the sets you log. Nothing is filler data."
                 )
 
                 helpCard(
                     title: "Your plan",
-                    body: "Forma builds a weekly plan from your goals, training days, session length, equipment, and movement limits. Review the draft before you save it. Rebuild it any time your schedule or equipment changes."
+                    body: "Elha builds a weekly plan from your goals, training days, session length, equipment, and movement limits. Review the draft before you save it. Rebuild it any time your schedule or equipment changes."
                 )
 
                 helpCard(
@@ -54,7 +54,7 @@ struct HelpView: View {
 
                 helpCard(
                     title: "Data and privacy",
-                    body: "Forma stores your real training data and syncs it when you are online. If you are offline, it shows cached data and says so. It does not create demo workouts or fake success messages."
+                    body: "Elha stores your real training data and syncs it when you are online. If you are offline, it shows cached data and says so. It does not create demo workouts or fake success messages."
                 )
             }
             .padding(.horizontal, Spacing.xl)

@@ -19,7 +19,7 @@ final class GymLocationService: NSObject, CLLocationManagerDelegate {
             case .servicesDisabled:
                 "Location services are turned off. Search for your gym by name or city instead."
             case .denied:
-                "Location access is off for Forma. You can still search for your gym by name or city."
+                "Location access is off for Elha. You can still search for your gym by name or city."
             case .restricted:
                 "Location access is restricted on this device. Search for your gym by name or city instead."
             case .unavailable:

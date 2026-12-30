@@ -201,7 +201,7 @@ function ProfileSettings() {
             multiline
             maxLength={400}
             placeholder="Anything the plan should work around"
-            hint="Descriptive only. Forma cannot diagnose an injury; follow your clinician's guidance."
+            hint="Descriptive only. Elha cannot diagnose an injury; follow your clinician's guidance."
           />
         </View>
       </Card>

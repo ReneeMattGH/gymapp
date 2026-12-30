@@ -34,7 +34,7 @@ enum ExerciseCatalog {
             // Keep the bundled order: plan generation picks deterministically by index.
             var decoded = try JSONDecoder().decode([Exercise].self, from: data)
             for index in decoded.indices where decoded[index].source == nil {
-                decoded[index].source = "Forma verified library · bundled copy"
+                decoded[index].source = "Elha verified library · bundled copy"
             }
             return decoded
         } catch {

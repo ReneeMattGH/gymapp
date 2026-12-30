@@ -34,7 +34,7 @@ final class NotificationService {
         center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
-    /// Replaces every Forma-owned reminder with the requested schedule.
+    /// Replaces every Elha-owned reminder with the requested schedule.
     func schedule(_ settings: ReminderSettings) async throws -> ReminderScheduleResult {
         guard settings.enabled else {
             await removeAppOwned()
@@ -53,7 +53,7 @@ final class NotificationService {
         guard allowed else {
             await removeAppOwned()
             throw FormaError.message(
-                "Notification permission is not granted, so nothing was scheduled. Enable notifications for Forma in iOS Settings."
+                "Notification permission is not granted, so nothing was scheduled. Enable notifications for Elha in iOS Settings."
             )
         }
 
@@ -126,7 +126,7 @@ final class NotificationService {
             components.hour = 18
             components.minute = 0
             let content = UNMutableNotificationContent()
-            content.title = "Your week in Forma"
+            content.title = "Your week in Elha"
             content.body = "Take a minute to review your sessions and plan the week ahead."
             content.sound = nil
             content.threadIdentifier = "forma.weekly"

@@ -1,4 +1,4 @@
-# Render Blueprint for the Forma API.
+# Render Blueprint for the Elha API.
 #
 # One provider runs the web service and Postgres. Import this file from the
 # Render dashboard (New > Blueprint) and supply the secret env vars it marks

@@ -230,7 +230,7 @@ fun Wordmark(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         BrandMark(size = if (compact) 22.dp else 26.dp)
         Text(
-            "FORMA",
+            "ELHA",
             style = displayFont(if (compact) 13f else 15f, FontWeight.Bold).copy(letterSpacing = 3.sp),
             color = colors.text,
         )
@@ -1011,7 +1011,7 @@ fun ProfileAvatar(name: String, size: Dp = 40.dp, photo: android.graphics.Bitmap
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 )
             } else {
-                val initial = name.trim().firstOrNull()?.uppercaseChar() ?: 'F'
+                val initial = name.trim().firstOrNull()?.uppercaseChar() ?: 'E'
                 Text(
                     initial.toString(),
                     style = displayFont(size.value * 0.4f, FontWeight.Bold),

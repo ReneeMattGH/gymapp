@@ -106,7 +106,7 @@ final class AppModel {
     private(set) var accountService: AccountService?
     private(set) var communityAPIService: CommunityAPIService?
     private var accountTask: Task<Void, Never>?
-    /// The signed-in Forma account. Signing in never rewrites the local profile.
+    /// The signed-in Elha account. Signing in never rewrites the local profile.
     private(set) var remoteAccount: AppUser?
     /// A reset token from `forma://auth/reset-password` awaiting a new password.
     var pendingPasswordResetToken: String?
@@ -612,7 +612,7 @@ final class AppModel {
     func deleteRemoteAccount(password: String) async throws {
         guard let accountService else { throw FormaError.backendRequired }
         try await accountService.deleteAccount(password: password)
-        accountNotice = "Your Forma account was deleted."
+        accountNotice = "Your Elha account was deleted."
     }
 
     func requestAccountPasswordReset(email: String) async throws {

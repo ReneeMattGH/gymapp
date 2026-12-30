@@ -46,7 +46,7 @@ export function Wordmark({ compact }: { compact?: boolean }) {
               color: colors.text,
             }}
           >
-            FORMA
+            ELHA
           </Text>
           <View style={[styles.dot, { backgroundColor: colors.accent }]} />
         </View>

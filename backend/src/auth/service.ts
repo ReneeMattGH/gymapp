@@ -108,7 +108,7 @@ function emailShell(heading: string, body: string): string {
   return [
     '<div style="margin:0;padding:24px;background:#0f1115;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">',
     '<div style="max-width:520px;margin:0 auto;background:#171a21;border-radius:16px;padding:28px;color:#e7e9ee;">',
-    '<p style="margin:0 0 20px;font-size:12px;letter-spacing:0.14em;color:#9aa3b2;text-transform:uppercase;">Forma</p>',
+    '<p style="margin:0 0 20px;font-size:12px;letter-spacing:0.14em;color:#9aa3b2;text-transform:uppercase;">Elha</p>',
     `<h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#ffffff;">${escapeHtml(heading)}</h1>`,
     body,
     '<p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#8b93a3;">If you did not request this, you can ignore this email.</p>',
@@ -119,17 +119,17 @@ function emailShell(heading: string, body: string): string {
 
 function otpEmail(code: string, minutes: number): { subject: string; text: string; html: string } {
   return {
-    subject: 'Your Forma verification code',
+    subject: 'Your Elha verification code',
     text: [
-      `Your Forma verification code is ${code}.`,
+      `Your Elha verification code is ${code}.`,
       '',
       `Enter it in the app. The code expires in ${minutes} minutes and can be used once.`,
-      'If you did not try to create a Forma account, you can ignore this email.',
+      'If you did not try to create a Elha account, you can ignore this email.',
     ].join('\n'),
     html: emailShell(
       'Verify your email',
       [
-        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Enter this six-digit code in Forma:</p>',
+        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Enter this six-digit code in Elha:</p>',
         `<p style="margin:0 0 20px;font-size:34px;letter-spacing:0.28em;font-weight:600;color:#ffffff;">${escapeHtml(code)}</p>`,
         `<p style="margin:0;font-size:14px;line-height:1.5;color:#c3c9d4;">The code expires in ${minutes} minutes and can be used once.</p>`,
       ].join(''),
@@ -139,9 +139,9 @@ function otpEmail(code: string, minutes: number): { subject: string; text: strin
 
 function passwordResetEmail(link: string): { subject: string; text: string; html: string } {
   return {
-    subject: 'Reset your Forma password',
+    subject: 'Reset your Elha password',
     text: [
-      'Open this link in Forma to choose a new password:',
+      'Open this link in Elha to choose a new password:',
       link,
       '',
       'The link expires in one hour. If you did not request this, ignore this message.',
@@ -149,7 +149,7 @@ function passwordResetEmail(link: string): { subject: string; text: string; html
     html: emailShell(
       'Reset your password',
       [
-        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Open this link in Forma to choose a new password:</p>',
+        '<p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#c3c9d4;">Open this link in Elha to choose a new password:</p>',
         `<p style="margin:0 0 20px;"><a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 18px;border-radius:999px;background:#d7ff5f;color:#11130f;font-weight:600;text-decoration:none;">Choose a new password</a></p>`,
         `<p style="margin:0;font-size:13px;line-height:1.5;color:#8b93a3;word-break:break-all;">${escapeHtml(link)}</p>`,
         '<p style="margin:16px 0 0;font-size:14px;line-height:1.5;color:#c3c9d4;">The link expires in one hour.</p>',

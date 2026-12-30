@@ -273,7 +273,7 @@ export default function ProfileScreen() {
           </Text>
           <Divider style={{ marginVertical: spacing.md }} />
           <Text variant="caption" color={colors.textSecondary}>
-            Forma does not diagnose injuries or medical conditions. Stop training and seek professional advice
+            Elha does not diagnose injuries or medical conditions. Stop training and seek professional advice
             for sharp, sudden, or worsening pain, dizziness, chest pain, or shortness of breath.
           </Text>
         </Card>
@@ -330,7 +330,7 @@ export default function ProfileScreen() {
       </View>
 
       <Text variant="caption" color={colors.textTertiary} style={styles.footerNote}>
-        Forma · a training tool, not a medical service.
+        Elha · a training tool, not a medical service.
       </Text>
 
       <Sheet

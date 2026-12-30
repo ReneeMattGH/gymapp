@@ -123,7 +123,7 @@ struct HomeView: View {
                     recentSection
                     quickActions
                     performanceSection
-                    Text("Forma provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
+                    Text("Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
                         .font(FormaFont.bodyFont(10.5))
                         .foregroundStyle(palette.textTertiary)
                         .padding(.top, Spacing.sm)
@@ -255,7 +255,7 @@ struct HomeView: View {
                     performanceMessage(
                         icon: "heart.text.square",
                         title: "Bring your real activity into view",
-                        detail: "Today's steps, active energy and workouts can appear here. Forma reads them from Apple Health only with your permission and never uploads them."
+                        detail: "Today's steps, active energy and workouts can appear here. Elha reads them from Apple Health only with your permission and never uploads them."
                     )
                     if let healthError = model.healthError {
                         ErrorBanner(message: healthError)

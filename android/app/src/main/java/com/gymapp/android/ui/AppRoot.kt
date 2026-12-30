@@ -380,7 +380,7 @@ private fun LaunchScreen() {
                 BrandMark(size = 58.dp, color = colors.accentText)
             }
             Text(
-                "FORMA",
+                "ELHA",
                 style = displayFont(17f, FontWeight.Bold).copy(letterSpacing = 5.sp),
                 color = colors.text,
             )

@@ -46,7 +46,7 @@ private struct BrandRow: View {
     var body: some View {
         HStack(spacing: 5) {
             WidgetBrandMark(size: 13, color: palette.accent)
-            Text("FORMA")
+            Text("ELHA")
                 .font(.system(size: 8.5, weight: .bold, design: .rounded))
                 .tracking(1.5)
                 .foregroundStyle(palette.textSecondary)
@@ -324,13 +324,13 @@ private struct MediumNoPlanView: View {
                     .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundStyle(palette.text)
                     .padding(.top, 6)
-                Text("Create a training plan in Forma to see today's session and weekly progress on your Home Screen.")
+                Text("Create a training plan in Elha to see today's session and weekly progress on your Home Screen.")
                     .font(.system(size: 10, weight: .regular, design: .rounded))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(3)
                     .padding(.top, 3)
                 Spacer(minLength: 3)
-                WidgetCTA(title: "Open Forma", systemImage: "arrow.up.right", url: WidgetLinks.today, palette: palette)
+                WidgetCTA(title: "Open Elha", systemImage: "arrow.up.right", url: WidgetLinks.today, palette: palette)
             }
             Spacer(minLength: 0)
             WidgetBrandMark(size: 42, color: palette.accent)
@@ -387,7 +387,7 @@ private struct LargeHeader: View {
         HStack(alignment: .center, spacing: 7) {
             WidgetBrandMark(size: 17, color: palette.accent)
             VStack(alignment: .leading, spacing: 0) {
-                Text("FORMA")
+                Text("ELHA")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(1.8)
                     .foregroundStyle(palette.text)
@@ -619,7 +619,7 @@ private struct LargeNoPlanView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
                 WidgetBrandMark(size: 17, color: palette.accent)
-                Text("FORMA")
+                Text("ELHA")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(1.8)
                     .foregroundStyle(palette.text)
@@ -630,12 +630,12 @@ private struct LargeNoPlanView: View {
             Text("Your plan starts here")
                 .font(.system(size: 27, weight: .bold, design: .rounded))
                 .foregroundStyle(palette.text)
-            Text("Create a training plan in Forma. Today's session, weekly goal, streak and seven-day activity will appear here using only the workouts you actually complete.")
+            Text("Create a training plan in Elha. Today's session, weekly goal, streak and seven-day activity will appear here using only the workouts you actually complete.")
                 .font(.system(size: 11, weight: .regular, design: .rounded))
                 .foregroundStyle(palette.textSecondary)
                 .lineLimit(5)
                 .padding(.top, 5)
-            WidgetCTA(title: "Open Forma", systemImage: "arrow.up.right", url: WidgetLinks.today, palette: palette)
+            WidgetCTA(title: "Open Elha", systemImage: "arrow.up.right", url: WidgetLinks.today, palette: palette)
                 .padding(.top, 10)
             Spacer(minLength: 8)
             Text("General fitness guidance, not medical advice.")

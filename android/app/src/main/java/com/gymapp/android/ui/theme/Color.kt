@@ -2,7 +2,7 @@ package com.gymapp.android.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-/** Exact Forma brand values ported from the iOS palette. */
+/** Exact Elha brand values ported from the iOS palette. */
 object FormaBrand {
     val Lime = Color(0xFFC7FA4F)
     val Ink = Color(0xFF070806)

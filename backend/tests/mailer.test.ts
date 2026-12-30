@@ -11,9 +11,9 @@ import { AppError } from '../src/errors.js';
 
 const MAIL: OutboundMail = {
   to: 'real-athlete@example.com',
-  subject: 'Your Forma verification code',
-  text: 'Your Forma verification code is 482913. Do not share it.',
-  html: '<p>Your Forma verification code is <b>482913</b>.</p>',
+  subject: 'Your Elha verification code',
+  text: 'Your Elha verification code is 482913. Do not share it.',
+  html: '<p>Your Elha verification code is <b>482913</b>.</p>',
 };
 
 function captureLogger() {
@@ -133,7 +133,7 @@ async function startFakeSmtp(options: { rejectAuth?: boolean } = {}): Promise<Fa
 
 describe('email delivery', () => {
   it('reports an unconfigured mailer instead of claiming success', async () => {
-    const mailer = createMailer({ from: 'Forma <no-reply@example.com>' });
+    const mailer = createMailer({ from: 'Elha <no-reply@example.com>' });
     assert.equal(mailer.configured, false);
     assert.equal(mailer.provider, 'none');
     await assert.rejects(mailer.send(MAIL), (error: unknown) => {
@@ -152,7 +152,7 @@ describe('email delivery', () => {
     };
     const mailer = createMailer({
       resendApiKey: 're_test_key',
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       logger: captured.logger,
       fetchImpl,
       retryDelayMs: 0,
@@ -191,7 +191,7 @@ describe('email delivery', () => {
     };
     const mailer = createMailer({
       resendApiKey: 're_test_key',
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       logger: captured.logger,
       fetchImpl,
       retryDelayMs: 0,
@@ -213,7 +213,7 @@ describe('email delivery', () => {
     };
     const mailer = createMailer({
       resendApiKey: 're_test_key',
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       logger: captured.logger,
       fetchImpl,
       retryDelayMs: 0,
@@ -241,7 +241,7 @@ describe('email delivery', () => {
     };
     const mailer = createMailer({
       resendApiKey: 're_bad_key',
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       logger: captured.logger,
       fetchImpl,
       retryDelayMs: 0,
@@ -265,7 +265,7 @@ describe('email delivery', () => {
     };
     const mailer = createMailer({
       resendApiKey: 're_test_key',
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       fetchImpl,
       retryDelayMs: 0,
     });
@@ -280,7 +280,7 @@ describe('email delivery', () => {
     try {
       const mailer = createMailer({
         smtpUrl: `smtp://127.0.0.1:${smtp.port}`,
-        from: 'Forma <no-reply@forma.example>',
+        from: 'Elha <no-reply@forma.example>',
         logger: captured.logger,
         retryDelayMs: 0,
         timeoutMs: 2000,
@@ -292,7 +292,7 @@ describe('email delivery', () => {
       assert.match(result.providerMessageId ?? '', /@forma\.example>$/);
       assert.equal(smtp.messages.length, 1);
       assert.ok(smtp.messages[0]!.includes('real-athlete@example.com'));
-      assert.ok(smtp.messages[0]!.includes('Your Forma verification code'), 'text part present');
+      assert.ok(smtp.messages[0]!.includes('Your Elha verification code'), 'text part present');
       const serialized = JSON.stringify(captured.entries);
       assert.match(serialized, /email_accepted/);
       assert.ok(!serialized.includes('real-athlete@example.com'));
@@ -308,7 +308,7 @@ describe('email delivery', () => {
     try {
       const mailer = createMailer({
         smtpUrl: `smtp://mailer:wrong-password@127.0.0.1:${smtp.port}`,
-        from: 'Forma <no-reply@forma.example>',
+        from: 'Elha <no-reply@forma.example>',
         logger: captured.logger,
         retryDelayMs: 0,
         timeoutMs: 2000,
@@ -329,7 +329,7 @@ describe('email delivery', () => {
     const captured = captureLogger();
     const mailer = createMailer({
       smtpUrl: `smtp://127.0.0.1:${port}`,
-      from: 'Forma <no-reply@forma.example>',
+      from: 'Elha <no-reply@forma.example>',
       logger: captured.logger,
       retryDelayMs: 0,
       timeoutMs: 500,

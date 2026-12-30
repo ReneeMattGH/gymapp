@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Forma",
+    "name": "Elha",
     "slug": "forma",
     "scheme": "forma",
     "version": "1.0.0",
@@ -28,8 +28,8 @@
     "web": {
       "bundler": "metro",
       "favicon": "./assets/favicon.png",
-      "name": "Forma — AI Personal Gym Coach",
-      "shortName": "Forma",
+      "name": "Elha — AI Personal Gym Coach",
+      "shortName": "Elha",
       "themeColor": "#070806",
       "backgroundColor": "#070806"
     },

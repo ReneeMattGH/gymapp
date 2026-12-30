@@ -341,7 +341,7 @@ function RecoveryContent() {
           <TriangleAlert size={18} color={colors.warning} />
           <Text variant="caption" color={colors.warning} style={styles.flex}>
             Sharp, sudden, joint-related, or worsening pain is a reason to stop. Dizziness, chest pain, or
-            shortness of breath needs medical attention. Forma cannot diagnose an injury.
+            shortness of breath needs medical attention. Elha cannot diagnose an injury.
           </Text>
         </View>
       </Card>

@@ -1,4 +1,4 @@
-# Forma design system
+# Elha design system
 
 Shared by the SwiftUI app (`native/`) and the Compose app (`android/`). A change
 to a value here has to be made on both platforms.

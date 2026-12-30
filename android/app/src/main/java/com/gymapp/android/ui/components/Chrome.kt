@@ -25,7 +25,7 @@ import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
 
 
-/** Custom back chrome used instead of a Material TopAppBar to keep the Forma identity. */
+/** Custom back chrome used instead of a Material TopAppBar to keep the Elha identity. */
 @Composable
 fun SubScreenHeader(
     title: String? = null,

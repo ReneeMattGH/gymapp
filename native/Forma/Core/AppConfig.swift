@@ -1,7 +1,7 @@
 import Foundation
 
 struct AppConfig: Sendable {
-    /// The Forma backend origin. Empty in builds that were not pointed at a server.
+    /// The Elha backend origin. Empty in builds that were not pointed at a server.
     let apiBaseURL: URL?
     let buildChannel: String
     /// False inside the Simulator, where loopback reaches the Mac that hosts it.

@@ -61,7 +61,7 @@ struct FitnessCommandCenterWidget: Widget {
             FitnessWidgetView(entry: entry)
         }
         .configurationDisplayName(FormaWidgetKind.displayName)
-        .description("Today's session, weekly progress, streak and Community counts from your Forma account.")
+        .description("Today's session, weekly progress, streak and Community counts from your Elha account.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

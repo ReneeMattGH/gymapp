@@ -25,7 +25,7 @@ struct CommunityNotificationsView: View {
                     FormaEmptyState(
                         systemImage: "bell",
                         title: "Nothing yet",
-                        message: "Connection requests, messages, comments and likes appear here once they happen. Forma never creates sample notifications."
+                        message: "Connection requests, messages, comments and likes appear here once they happen. Elha never creates sample notifications."
                     )
                 } else {
                     FormaCard {

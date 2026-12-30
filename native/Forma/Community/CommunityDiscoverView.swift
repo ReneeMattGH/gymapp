@@ -347,7 +347,7 @@ struct CommunityMemberProfileView: View {
             }
 
             NoticeBanner(
-                message: "Forma never shows a member's exact location, live presence at a gym, email or phone number.",
+                message: "Elha never shows a member's exact location, live presence at a gym, email or phone number.",
                 systemImage: "location.slash"
             )
         }

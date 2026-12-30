@@ -40,7 +40,7 @@ enum AppDeepLink: Equatable {
     }
 }
 
-/// Password-reset links delivered by the Forma backend's email. Email
+/// Password-reset links delivered by the Elha backend's email. Email
 /// verification is a six-digit code entered in the app, not a link.
 enum AuthDeepLink: Equatable {
     case resetPassword(token: String)

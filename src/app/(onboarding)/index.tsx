@@ -553,7 +553,7 @@ export default function OnboardingScreen() {
                   onChangeText={setLimitations}
                   placeholder="e.g. left knee feels sensitive on deep squats"
                   multiline
-                  hint="Forma does not diagnose or treat injuries. For persistent pain, see a qualified professional."
+                  hint="Elha does not diagnose or treat injuries. For persistent pain, see a qualified professional."
                 />
 
                 <Pressable
@@ -661,7 +661,7 @@ export default function OnboardingScreen() {
                 </Card>
                 <Card variant="raised">
                   <Text variant="caption" color={colors.textSecondary}>
-                    Forma provides general fitness guidance, not medical advice. Stop any activity that causes pain,
+                    Elha provides general fitness guidance, not medical advice. Stop any activity that causes pain,
                     dizziness, or unusual shortness of breath, and seek appropriate professional help.
                   </Text>
                 </Card>

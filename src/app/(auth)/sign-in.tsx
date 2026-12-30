@@ -44,7 +44,7 @@ export default function SignInScreen() {
       footer={
         <Pressable accessibilityRole="button" onPress={() => router.push('/(auth)/sign-up')} hitSlop={8}>
           <Text variant="caption" color={colors.textSecondary}>
-            New to Forma? <Text variant="label" color={colors.accentText}>Create an account</Text>
+            New to Elha? <Text variant="label" color={colors.accentText}>Create an account</Text>
           </Text>
         </Pressable>
       }

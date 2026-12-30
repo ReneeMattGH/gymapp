@@ -85,7 +85,7 @@ const io = new Server(server, {
 realtime = attachCommunityRealtime({ io, pool, logger });
 
 server.listen(config.port, config.host, () => {
-  logger.info({ host: config.host, port: config.port }, 'forma backend listening');
+  logger.info({ host: config.host, port: config.port }, 'elha backend listening');
 });
 
 let shuttingDown = false;

@@ -84,7 +84,7 @@ export default function SignUpScreen() {
       footer={
         <Pressable accessibilityRole="button" onPress={() => router.replace('/(auth)/sign-in')} hitSlop={8}>
           <Text variant="caption" color={colors.textSecondary}>
-            Already training with Forma? <Text variant="label" color={colors.accentText}>Sign in</Text>
+            Already training with Elha? <Text variant="label" color={colors.accentText}>Sign in</Text>
           </Text>
         </Pressable>
       }
@@ -146,7 +146,7 @@ export default function SignUpScreen() {
 
       <Button label="Create account" onPress={submit} loading={busy} disabled={busy} fullWidth />
       <Text variant="caption" color={colors.textTertiary} align="center">
-        Forma is coaching software, not medical care. Consult a qualified professional for injuries or health
+        Elha is coaching software, not medical care. Consult a qualified professional for injuries or health
         concerns.
       </Text>
     </AuthShell>

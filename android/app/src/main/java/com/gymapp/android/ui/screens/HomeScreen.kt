@@ -172,7 +172,7 @@ fun HomeScreen(
         }
 
         Text(
-            "Forma provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.",
+            "Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.",
             style = bodyFont(10.5f),
             color = colors.textTertiary,
             modifier = Modifier.padding(top = Spacing.sm),

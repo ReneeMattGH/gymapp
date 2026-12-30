@@ -29,8 +29,8 @@ console.log(`to: ${to}`);
 try {
   const result = await mailer.send({
     to,
-    subject: 'Forma mail delivery test',
-    text: 'This is a delivery test from the Forma backend. If you can read this, real email delivery works.',
+    subject: 'Elha mail delivery test',
+    text: 'This is a delivery test from the Elha backend. If you can read this, real email delivery works.',
   });
   console.log(`status: ${result.status} (the provider accepted the message; inbox delivery is confirmed only when it arrives)`);
   if (result.providerMessageId) console.log(`provider message id: ${result.providerMessageId}`);

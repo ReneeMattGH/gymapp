@@ -1,6 +1,6 @@
 import Foundation
 
-/// Live Community client for the Forma backend. Every call goes through the
+/// Live Community client for the Elha backend. Every call goes through the
 /// shared `APIClient`, so tokens, refresh rotation and offline errors behave
 /// exactly like the account layer. The server owns membership, blocks, age
 /// groups and moderation; nothing here re-implements those rules locally.

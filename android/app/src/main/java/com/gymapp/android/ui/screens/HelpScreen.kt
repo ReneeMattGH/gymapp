@@ -29,10 +29,10 @@ fun HelpScreen(onBack: () -> Unit) {
     ) {
         PageHeading(
             eyebrow = "Help",
-            title = "How Forma works",
+            title = "How Elha works",
             subtitle = "Every number comes from your plan, your equipment, and the sets you log. Nothing is filler data.",
         )
-        helpCard("Your plan", "Forma builds a weekly plan from your goals, training days, session length, equipment, and movement limits. Review the draft before you save it. Rebuild it any time your schedule or equipment changes.")
+        helpCard("Your plan", "Elha builds a weekly plan from your goals, training days, session length, equipment, and movement limits. Review the draft before you save it. Rebuild it any time your schedule or equipment changes.")
         helpCard("Today's session", "Home shows the workout planned for today and its estimated minutes. Tap Start workout to begin. Rest days are part of the plan, not gaps in it.")
         helpCard("Logging sets", "During a workout, enter reps and weight for each set, then tap Log set. Use Replace if a movement is unavailable, Skip if you cannot do it today, and Finish & save when you are done.")
         helpCard("Why a workout was chosen", "Open any training day to read its purpose and the muscles it targets. The plan card on Workouts also shows the split, weekly volume, and progression block.")
@@ -40,7 +40,7 @@ fun HelpScreen(onBack: () -> Unit) {
         helpCard("Exercise library", "The library lists verified movements with muscle groups and form cues. Search by name or muscle. Use it to understand an exercise before you perform it.")
         helpCard("Form check", "Camera form check analyses squat, push-up, lunge, and jumping jack on this device. It does not send video to a server.")
         helpCard("Community", "Community features need a signed-in account and network access. Gym listings and posts come from the server; if they are unavailable, the screen says so instead of showing sample data.")
-        helpCard("Data and privacy", "Forma stores your real training data and syncs it when you are online. If you are offline, it shows cached data and says so. It does not create demo workouts or fake success messages.")
+        helpCard("Data and privacy", "Elha stores your real training data and syncs it when you are online. If you are offline, it shows cached data and says so. It does not create demo workouts or fake success messages.")
     }
 }
 

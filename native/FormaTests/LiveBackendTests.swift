@@ -1,6 +1,6 @@
 import XCTest
 
-/// End-to-end checks against a running Forma backend. The URL comes from
+/// End-to-end checks against a running Elha backend. The URL comes from
 /// FORMA_LIVE_API_URL when the test runner receives it, otherwise from the
 /// build's FORMA_API_URL (Debug points at http://localhost:8787). If no server
 /// answers, the test is reported as skipped — a skip never counts as a pass.

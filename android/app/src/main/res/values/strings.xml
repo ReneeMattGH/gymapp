@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Forma</string>
+    <string name="app_name">Elha</string>
     <string name="notification_channel_workout">Training reminders</string>
     <string name="notification_channel_rest">Recovery reminders</string>
     <string name="notification_channel_hydration">Hydration reminders</string>
     <string name="notification_channel_weekly">Weekly review</string>
 
     <string name="widget_name">Fitness Command Center</string>
-    <string name="widget_description">Today\'s session, weekly progress, streak and seven-day activity from Forma.</string>
-    <string name="widget_brand">FORMA</string>
+    <string name="widget_description">Today\'s session, weekly progress, streak and seven-day activity from Elha.</string>
+    <string name="widget_brand">ELHA</string>
     <string name="widget_command_center">Fitness command center</string>
     <string name="widget_this_week">THIS WEEK</string>
     <string name="widget_this_week_label">this week</string>
@@ -25,10 +25,10 @@
     <string name="widget_first_session">Finish your first session to start the streak.</string>
     <string name="widget_get_started">GET STARTED</string>
     <string name="widget_build_plan">Build your plan</string>
-    <string name="widget_build_plan_detail">Add your plan in Forma to see today\'s focus and weekly progress.</string>
+    <string name="widget_build_plan_detail">Add your plan in Elha to see today\'s focus and weekly progress.</string>
     <string name="widget_empty_title">Your plan starts here</string>
-    <string name="widget_empty_body">Create a training plan in Forma. Today\'s session, weekly goal, streak and seven-day activity will appear here using only the workouts you actually complete.</string>
-    <string name="widget_open_forma">Open Forma</string>
+    <string name="widget_empty_body">Create a training plan in Elha. Today\'s session, weekly goal, streak and seven-day activity will appear here using only the workouts you actually complete.</string>
+    <string name="widget_open_forma">Open Elha</string>
     <string name="widget_disclaimer">General fitness guidance, not medical advice.</string>
     <string name="widget_updated_just_now">Updated just now</string>
     <string name="widget_no_goal">No goal</string>
@@ -36,7 +36,7 @@
     <string name="widget_open_progress">Open progress</string>
     <string name="widget_minutes_trained">%1$s trained</string>
     <string name="widget_total_detail">%1$d sessions · %2$d reps logged</string>
-    <string name="widget_empty_body_medium">Create a training plan in Forma to see today\'s session and weekly progress on your Home Screen.</string>
+    <string name="widget_empty_body_medium">Create a training plan in Elha to see today\'s session and weekly progress on your Home Screen.</string>
     <string name="widget_config_title">Fitness Command Center</string>
     <string name="widget_config_body">Choose what the small widget emphasises. Medium and large always show the full picture.</string>
     <string name="widget_config_automatic">Automatic</string>

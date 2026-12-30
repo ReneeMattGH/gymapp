@@ -42,7 +42,7 @@ private struct UserEnvelope: Decodable {
     let user: AccountUser
 }
 
-/// The remote account on the Forma backend. It is deliberately separate from the
+/// The remote account on the Elha backend. It is deliberately separate from the
 /// on-device training profile: signing in never moves or rewrites local data.
 actor AccountService: AuthProviding {
     private let client: APIClient

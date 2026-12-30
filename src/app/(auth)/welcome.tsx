@@ -49,7 +49,7 @@ export default function WelcomeScreen() {
             not guesswork.
           </Text>
           <Text variant="body" color={colors.textSecondary} style={styles.sub}>
-            Forma turns your goals, schedule, and equipment into a plan you can follow — with a coach that explains
+            Elha turns your goals, schedule, and equipment into a plan you can follow — with a coach that explains
             the why behind every movement.
           </Text>
         </View>
