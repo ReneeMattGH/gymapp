@@ -6,6 +6,7 @@ struct WorkoutsView: View {
     @State private var showBuilder = false
     @State private var showFormAnalysis = false
     @State private var startError: String?
+    @State private var showPlanDetails = false
 
     private var todayTrainingDay: WorkoutDay? {
         guard let day = model.todayDay, !day.isRestDay else { return nil }
@@ -78,6 +79,21 @@ struct WorkoutsView: View {
                     planStat(value: "\(plan.sessionMinutes)m", label: "session target")
                     planStat(value: "\(plan.totalExercises)", label: "exercises")
                 }
+                Button {
+                    withAnimation(.snappy(duration: 0.2)) { showPlanDetails.toggle() }
+                } label: {
+                    HStack {
+                        Text("Why this plan")
+                            .font(FormaFont.bodyFont(13, weight: .semibold))
+                        Spacer()
+                        Image(systemName: showPlanDetails ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(palette.accentText)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
                 programmeSummary
                 if let day = todayTrainingDay {
                     PrimaryButton(title: model.activeWorkout != nil ? "Resume workout" : "Start today's session", systemImage: "play.fill") {
@@ -117,27 +133,30 @@ struct WorkoutsView: View {
                 summary: summary
             )
             let block = ProgressionPlanner.block(goal: plan.goal, experience: summary.programmingExperience)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                // The supervision note is a safety message, so it is never collapsed.
+                if let note = summary.supervisionNote {
+                    Text(note)
+                        .font(FormaFont.bodyFont(12))
+                        .foregroundStyle(palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if showPlanDetails {
                 Text(split.name)
                     .font(FormaFont.bodyFont(12, weight: .semibold))
                     .foregroundStyle(palette.text)
                 Text(split.rationale)
-                    .font(FormaFont.bodyFont(11))
+                    .font(FormaFont.bodyFont(12))
                     .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Weekly volume, direct sets: \(ProgrammeNarrative.volumeSummary(volume))")
-                    .font(FormaFont.bodyFont(11))
-                    .foregroundStyle(palette.textTertiary)
+                    .font(FormaFont.bodyFont(12))
+                    .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(ProgrammeNarrative.progressionSummary(block))
-                    .font(FormaFont.bodyFont(11))
-                    .foregroundStyle(palette.textTertiary)
+                    .font(FormaFont.bodyFont(12))
+                    .foregroundStyle(palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let note = summary.supervisionNote {
-                    Text(note)
-                        .font(FormaFont.bodyFont(11))
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.top, Spacing.xs)
@@ -187,13 +206,17 @@ struct WorkoutsView: View {
         }
     }
 
+    private func isToday(_ day: WorkoutDay) -> Bool {
+        day.id == model.todayDay?.id
+    }
+
     private func scheduleRow(_ day: WorkoutDay, isRest: Bool) -> some View {
         HStack(spacing: Spacing.md) {
             Text(day.weekday.map(Weekday.short) ?? "—")
                 .font(FormaFont.bodyFont(11, weight: .semibold))
-                .foregroundStyle(isRest ? palette.textTertiary : palette.accentText)
+                .foregroundStyle(isToday(day) ? palette.accentInk : (isRest ? palette.textTertiary : palette.accentText))
                 .frame(width: 40, height: 36)
-                .background(isRest ? palette.surfaceRaised : palette.accentSoft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(isToday(day) ? palette.accent : (isRest ? palette.surfaceRaised : palette.accentSoft), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(isRest ? "Recovery" : day.title)
                     .font(FormaFont.bodyFont(14, weight: .semibold))
@@ -204,6 +227,7 @@ struct WorkoutsView: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if isToday(day) { TagLabel(text: "Today") }
             if !isRest {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))

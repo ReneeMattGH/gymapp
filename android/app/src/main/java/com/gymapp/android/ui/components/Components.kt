@@ -985,6 +985,7 @@ object FormaIcons {
         "mappin.slash" -> Icons.Rounded.LocationOff
         "pencil" -> Icons.Rounded.Edit
         "person.2.slash" -> Icons.Rounded.PersonOff
+        "arrow.up" -> Icons.Rounded.ArrowUpward
         else -> Icons.Rounded.Circle
     }
 }

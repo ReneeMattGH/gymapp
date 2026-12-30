@@ -1,5 +1,11 @@
 package com.gymapp.android.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.shape.CircleShape
+import com.gymapp.android.ui.components.SegmentedControl
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -306,24 +312,15 @@ private fun CommunityMain(
                 title = "Train together.",
                 subtitle = "Real members who chose the same gym or area. Discovery uses your saved gym and area, not your live location.",
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                CommunitySection.entries.forEach { item ->
-                    FormaChip(
-                        label = item.title,
-                        selected = section == item,
-                        onClick = {
-                            if (section != item) {
-                                model.community.clearError()
-                                model.community.clearNotice()
-                                onSectionChange(item)
-                            }
-                        },
-                    )
-                }
-            }
+            SegmentedControl(
+                options = CommunitySection.entries.map { it.title },
+                selectedIndex = section.ordinal,
+                onSelect = { index ->
+                    model.community.clearError()
+                    model.community.clearNotice()
+                    onSectionChange(CommunitySection.entries[index])
+                },
+            )
             community.notice?.let { NoticeBanner(message = it, icon = "checkmark.seal", accent = true) }
             community.error?.let { ErrorBanner(message = it) }
 
@@ -560,9 +557,9 @@ private fun MemberCard(member: CommunityMemberDto, trailing: @Composable () -> U
             horizontalArrangement = Arrangement.spacedBy(Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ProfileAvatar(name = member.displayName, size = 40.dp)
+            ProfileAvatar(name = member.displayName, size = 52.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(member.displayName, style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
+                Text(member.displayName, style = displayFont(16f, FontWeight.SemiBold), color = colors.text)
                 val detail = buildString {
                     append("@${member.username}")
                     if (member.locationText.isNotBlank()) append(" · ${member.locationText}")
@@ -730,6 +727,7 @@ private fun CommunityConnectionsSection(
                     Box(Modifier.weight(1f)) {
                         SecondaryButton(
                             title = "Decline",
+                            modifier = Modifier.heightIn(min = 54.dp),
                             onClick = { model.community.respondConnection(connection.connectionId, false) },
                         )
                     }
@@ -787,6 +785,7 @@ private fun CommunityConnectionsSection(
                         SecondaryButton(
                             title = "Remove",
                             destructive = true,
+                            modifier = Modifier.heightIn(min = 54.dp),
                             onClick = { model.community.removeConnection(connection.connectionId) },
                         )
                     }
@@ -939,12 +938,17 @@ private fun ConversationThreadScreen(
                     onSubmit = { send() },
                 )
             }
-            Box(Modifier.width(96.dp)) {
-                PrimaryButton(
-                    title = "Send",
-                    isDisabled = draft.isBlank(),
-                    onClick = { send() },
-                )
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .alpha(if (draft.isBlank()) 0.45f else 1f)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .formaClickable(enabled = draft.isNotBlank()) { send() }
+                    .semantics { contentDescription = "Send message" },
+                contentAlignment = Alignment.Center,
+            ) {
+                FormaIcon("arrow.up", size = 20.dp, tint = colors.accentInk)
             }
         }
     }
@@ -957,16 +961,23 @@ private fun MessageBubble(message: CommunityMessageDto, own: Boolean) {
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (own) Arrangement.End else Arrangement.Start,
     ) {
-        Text(
-            message.body,
-            style = bodyFont(14f),
-            color = if (own) colors.accentInk else colors.text,
+        Column(
             modifier = Modifier
                 .widthIn(max = 280.dp)
-                .clip(RoundedCornerShape(Radius.md))
+                .clip(
+                    RoundedCornerShape(
+                        topStart = Radius.lg,
+                        topEnd = Radius.lg,
+                        bottomStart = if (own) Radius.lg else 4.dp,
+                        bottomEnd = if (own) 4.dp else Radius.lg,
+                    ),
+                )
                 .background(if (own) colors.accent else colors.surface)
                 .padding(horizontal = Spacing.md, vertical = 10.dp),
-        )
+            horizontalAlignment = if (own) Alignment.End else Alignment.Start,
+        ) {
+            Text(message.body, style = bodyFont(14f), color = if (own) colors.accentInk else colors.text)
+        }
     }
 }
 

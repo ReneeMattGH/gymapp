@@ -265,14 +265,14 @@ struct CommunityMessageThreadView: View {
             .padding(.vertical, 9)
             .background(
                 mine ? AnyShapeStyle(palette.accent) : AnyShapeStyle(palette.surface),
-                in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                in: UnevenRoundedRectangle(
+                    topLeadingRadius: Radius.lg,
+                    bottomLeadingRadius: mine ? Radius.lg : 4,
+                    bottomTrailingRadius: mine ? 4 : Radius.lg,
+                    topTrailingRadius: Radius.lg,
+                    style: .continuous
+                )
             )
-            .overlay {
-                if !mine {
-                    RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                        .strokeBorder(palette.border, lineWidth: 1)
-                }
-            }
             .contextMenu {
                 if !mine {
                     Button {

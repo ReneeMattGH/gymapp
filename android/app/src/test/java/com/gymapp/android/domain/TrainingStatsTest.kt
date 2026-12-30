@@ -121,4 +121,40 @@ class TrainingStatsTest {
         assertEquals(30, TrainingStats.sessionReps(done))
         assertEquals(0, TrainingStats.totalReps(emptyList()))
     }
+
+    private fun weighted(id: String, day: LocalDate, vararg weights: Double?): WorkoutSession {
+        val base = session(id, day, reps = weights.map { 8 })
+        return base.copy(sets = base.sets.mapIndexed { index, set -> set.copy(weightKg = weights[index]) })
+    }
+
+    private val pushUp = Exercise(
+        id = "push-up",
+        name = "Push-up",
+        category = ExerciseCategory.STRENGTH,
+        primaryMuscles = listOf(Muscle.MIDDLE_CHEST),
+    )
+
+    @Test
+    fun `muscle sets count logged working sets inside the window`() {
+        val recent = session("a", reference, reps = listOf(8, 8))
+        val old = session("b", reference.minusDays(40), reps = listOf(8))
+        val result = TrainingStats.muscleSets(listOf(recent, old), listOf(pushUp), recent.startedAt - 1)
+        assertEquals(listOf(TrainingStats.MuscleSets(MuscleGroup.CHEST, 2)), result)
+    }
+
+    @Test
+    fun `personal record keeps the heaviest set and reports the latest change`() {
+        val sessions = listOf(
+            weighted("a", reference.minusDays(7), 50.0, 40.0),
+            weighted("b", reference, 45.0),
+        )
+        val record = TrainingStats.personalRecords(sessions).single()
+        assertEquals(50.0, record.weightKg, 0.0)
+        assertEquals(-5.0, record.changeKg!!, 0.0)
+    }
+
+    @Test
+    fun `sets without a weight produce no record`() {
+        assertEquals(emptyList<TrainingStats.PersonalRecord>(), TrainingStats.personalRecords(listOf(weighted("a", reference, null))))
+    }
 }

@@ -35,11 +35,18 @@ struct AccountView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 if model.pendingVerification == nil {
-                    PageHeading(
-                        eyebrow: "Account",
-                        title: "Forma account.",
-                        subtitle: "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way."
-                    )
+                    VStack(spacing: Spacing.sm) {
+                        BrandMark(size: 56, color: palette.accentText)
+                        Text("Forma account.")
+                            .font(FormaFont.displayFont(30, weight: .bold))
+                            .foregroundStyle(palette.text)
+                        Text("Optional. An account connects Community and sync across devices. Your training profile stays on this device either way.")
+                            .font(FormaFont.bodyFont(14))
+                            .foregroundStyle(palette.textSecondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
                 if let notice = model.accountNotice {
                     NoticeBanner(message: notice, systemImage: "checkmark.circle", accent: true)
@@ -120,15 +127,13 @@ struct AccountView: View {
 
     private var signedOutCard: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
-            HStack(spacing: Spacing.sm) {
-                ForEach(Mode.allCases) { item in
-                    FormaChip(label: item.title, selected: mode == item) {
-                        guard mode != item else { return }
-                        mode = item
-                        error = nil
-                        didAttemptSubmit = false
-                    }
-                }
+            SegmentedControl(
+                options: Mode.allCases.map(\.title),
+                selectedIndex: Mode.allCases.firstIndex(of: mode) ?? 0
+            ) { index in
+                mode = Mode.allCases[index]
+                error = nil
+                didAttemptSubmit = false
             }
 
             FormaCard {

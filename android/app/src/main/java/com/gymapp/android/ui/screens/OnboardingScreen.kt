@@ -1,5 +1,6 @@
 package com.gymapp.android.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -414,7 +415,6 @@ private fun FormaBottomSheet(onDismiss: () -> Unit, content: @Composable () -> U
 @Composable
 private fun OnboardingHeader(step: Int, totalSteps: Int, onBack: () -> Unit, onCancel: (() -> Unit)? = null) {
     val colors = FormaTheme.colors
-    val progress by animateFloatAsState((step + 1).toFloat() / totalSteps, label = "onboardingProgress")
     Column(
         Modifier
             .fillMaxWidth()
@@ -436,20 +436,15 @@ private fun OnboardingHeader(step: Int, totalSteps: Int, onBack: () -> Unit, onC
                 color = colors.textSecondary,
             )
         }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(3.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceRaised),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(progress.coerceIn(0.02f, 1f))
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent),
-            )
+        // One segment per step, so the length of the journey is visible.
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            repeat(totalSteps) { index ->
+                val fill by animateColorAsState(
+                    if (index <= step) colors.accent else colors.surfaceRaised,
+                    label = "onboardingSegment",
+                )
+                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(fill))
+            }
         }
     }
 }

@@ -1,5 +1,8 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.domain.TrainingStats
+import com.gymapp.android.ui.components.GroupCard
+import com.gymapp.android.ui.components.StatStrip
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -155,27 +158,36 @@ fun ProfileScreen(
             )
             error?.let { ErrorBanner(message = it) }
 
+            StatStrip(
+                listOf(
+                    "${state.completedSessions.size}" to "sessions",
+                    "${TrainingStats.currentStreak(state.sessions)}" to "day streak",
+                    "${state.completedSessions.sumOf { TrainingStats.sessionReps(it) }}" to "reps",
+                ),
+            )
+
             profilesSection(model, state)
 
             localProfileCard(state)
 
             VStackSection(title = "Forma account") {
-                SettingsRow(
+                GroupCard { SettingsRow(
                     icon = "person.crop.circle.badge.checkmark",
                     title = accountTitle(state),
                     detail = accountDetail(state),
                     onClick = onOpenAccount,
-                )
+                ) }
             }
 
             VStackSection(title = "Training") {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                GroupCard {
                     SettingsRow(
                         icon = "slider.horizontal.3",
                         title = "Training profile",
                         detail = "Schedule, equipment, goals, units",
                         onClick = onOpenPreferences,
                     )
+                    FormaDivider()
                     SettingsRow(
                         icon = "bell",
                         title = "Reminders",
@@ -188,18 +200,21 @@ fun ProfileScreen(
             appearanceCard(model, state)
 
             VStackSection(title = "App") {
+                GroupCard {
                 SettingsRow(
                     icon = "questionmark.circle",
                     title = "How Forma works",
                     detail = "Features, workouts, logging, and data",
                     onClick = onOpenHelp,
                 )
+                FormaDivider()
                 SettingsRow(
                     icon = "gearshape",
                     title = "App settings",
                     detail = "Notifications and app permissions",
                     onClick = { openNotificationSettings(context) },
                 )
+                }
             }
 
             NoticeBanner(
@@ -256,36 +271,32 @@ private fun ProfilePhoto(name: String, photoPath: String?, size: Dp, showCameraB
 @Composable
 private fun profileHeader(profile: Profile?, photoBusy: Boolean, onPickPhoto: () -> Unit) {
     val colors = FormaTheme.colors
-    Row(
+    Column(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.formaClickable(enabled = !photoBusy, onClick = onPickPhoto),
-        ) {
+        Box(Modifier.formaClickable(enabled = !photoBusy, onClick = onPickPhoto)) {
             ProfilePhoto(
                 name = profile?.name.orEmpty(),
                 photoPath = profile?.photoPath,
-                size = 72.dp,
+                size = 96.dp,
                 showCameraBadge = true,
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                profile?.name?.takeIf { it.isNotBlank() } ?: "Your profile",
-                style = displayFont(26f, FontWeight.Bold),
-                color = colors.text,
-            )
-            Text("Stored on this device", style = bodyFont(12f), color = colors.textTertiary)
+        Text(
+            profile?.name?.takeIf { it.isNotBlank() } ?: "Your profile",
+            style = displayFont(28f, FontWeight.Bold),
+            color = colors.text,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        Text("Stored on this device", style = bodyFont(12f), color = colors.textTertiary)
+        if (profile != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (profile != null) {
-                    TagLabel(text = profile.experience.label, color = colors.textSecondary)
-                    TagLabel(text = profile.environment.label, color = colors.textTertiary)
-                }
+                TagLabel(text = profile.experience.label)
+                TagLabel(text = profile.environment.label, color = colors.textSecondary)
             }
         }
-        Spacer(Modifier.weight(1f))
     }
 }
 
@@ -377,7 +388,6 @@ private fun localProfileCard(state: FormaUiState) {
         KeyValueRow(label = "Age", value = state.profile?.age?.toString() ?: "—")
         FormaDivider()
         KeyValueRow(label = "Plan", value = state.plan?.name ?: "None yet")
-        FormaDivider()
         KeyValueRow(
             label = "Goals",
             value = state.profile?.goals?.map { it.shortLabel }?.joinToString(" · ") ?: "—",
@@ -534,11 +544,8 @@ private fun SettingsRow(icon: String, title: String, detail: String, onClick: ()
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.md))
             .formaClickable(onClick = onClick)
-            .padding(Spacing.md),
+            .padding(vertical = Spacing.md),
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -44,3 +44,21 @@ Radius: rows 14, cards 20, hero cards 26, buttons and navigation fully round.
 
 Press scale 0.98 (160 ms). No looping motion outside loading states. Respect
 Reduce Motion (iOS) and the animator duration scale (Android).
+
+## Shared patterns
+
+`Patterns.kt` on Android, the "Shared patterns" section of `Components.swift` on iOS.
+
+| Pattern | Spec | Used by |
+| --- | --- | --- |
+| Segmented control | Height 48, sliding accent pill | Progress range, account mode, Community sections |
+| Stat strip | Equal columns, value 24 | Profile |
+| Group card | One card, rows divided by 1px | Profile settings, personal records |
+| Bar row | 8 high bar, label and value above | Muscle balance |
+
+## Analytics
+
+Computed only from logged, non-warm-up sets in completed sessions.
+- Muscle balance: sets per primary muscle group in the selected range.
+- Personal records: heaviest weighted set per exercise; the change line compares
+  the top weight of the last two sessions that included it.

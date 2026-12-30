@@ -93,6 +93,134 @@ struct FormaTabBar: View {
     }
 }
 
+// MARK: - Shared patterns
+// Dimensions mirror `Patterns.kt` on Android.
+
+struct SegmentedControl: View {
+    var options: [String]
+    var selectedIndex: Int
+    var accessibilityLabels: [String]? = nil
+    var onSelect: (Int) -> Void
+
+    @Environment(\.formaPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var indicator
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.offset) { index, label in
+                let active = index == selectedIndex
+                Button {
+                    guard !active else { return }
+                    Haptics.selection()
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) { onSelect(index) }
+                } label: {
+                    Text(label)
+                        .font(FormaFont.bodyFont(12.5, weight: .semibold))
+                        .foregroundStyle(active ? palette.accentInk : palette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background {
+                            if active {
+                                Capsule().fill(palette.accent).matchedGeometryEffect(id: "segment", in: indicator)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(accessibilityLabels?[index] ?? label)
+                .accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .frame(height: 48)
+        .background(palette.surface, in: Capsule())
+        .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
+    }
+}
+
+/// Equal columns of value over label inside one card.
+struct StatStrip: View {
+    var items: [(value: String, label: String)]
+    @Environment(\.formaPalette) private var palette
+
+    var body: some View {
+        FormaCard {
+            HStack(spacing: 0) {
+                ForEach(items, id: \.label) { item in
+                    VStack(spacing: 0) {
+                        Text(item.value)
+                            .font(FormaFont.displayFont(24, weight: .bold))
+                            .foregroundStyle(palette.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text(item.label)
+                            .font(FormaFont.bodyFont(11))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+}
+
+/// One card holding several rows; separate them with `FormaDivider`.
+struct GroupCard<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.formaPalette) private var palette
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.xs)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
+                    .strokeBorder(palette.border, lineWidth: 1)
+            }
+    }
+}
+
+struct BarRow: View {
+    var label: String
+    var value: String
+    var fraction: Double
+
+    @Environment(\.formaPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(label)
+                    .font(FormaFont.bodyFont(13, weight: .medium))
+                    .foregroundStyle(palette.text)
+                    .lineLimit(1)
+                Spacer()
+                Text(value)
+                    .font(FormaFont.bodyFont(12))
+                    .foregroundStyle(palette.textSecondary)
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(palette.surfaceRaised)
+                    Capsule()
+                        .fill(palette.accentText)
+                        .frame(width: geometry.size.width * (appeared || reduceMotion ? min(1, max(0, fraction)) : 0))
+                }
+            }
+            .frame(height: 8)
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: appeared)
+        .onAppear { appeared = true }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 // MARK: - Surfaces
 
 struct FormaCard<Content: View>: View {
@@ -234,6 +362,7 @@ struct SecondaryButton: View {
     var systemImage: String?
     var isDisabled = false
     var destructive = false
+    var minHeight: CGFloat = 48
     var action: () -> Void
 
     @Environment(\.formaPalette) private var palette
@@ -253,7 +382,7 @@ struct SecondaryButton: View {
             }
             .foregroundStyle(destructive ? palette.danger : palette.text)
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 48)
+            .frame(minHeight: minHeight)
             .background(palette.surface, in: Capsule())
             .overlay {
                 Capsule()

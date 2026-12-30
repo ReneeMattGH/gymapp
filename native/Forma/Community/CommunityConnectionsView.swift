@@ -206,7 +206,7 @@ struct CommunityConnectionRequestsView: View {
                                 PrimaryButton(title: "Accept", systemImage: "checkmark") {
                                     Task { await store.respond(to: request, accept: true) }
                                 }
-                                SecondaryButton(title: "Decline", destructive: true) {
+                                SecondaryButton(title: "Decline", destructive: true, minHeight: 54) {
                                     Task { await store.respond(to: request, accept: false) }
                                 }
                             }

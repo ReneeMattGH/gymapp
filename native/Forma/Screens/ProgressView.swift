@@ -111,6 +111,8 @@ struct ProgressScreen: View {
                     rangeChips
                     weeklyChart
                     repsChart
+                    muscleBalance
+                    recordsSection
                     checkInSection
                     historySection
                 }
@@ -146,17 +148,12 @@ struct ProgressScreen: View {
     // MARK: - Charts
 
     private var rangeChips: some View {
-        HStack(spacing: Spacing.sm) {
-            ForEach(Range.allCases) { option in
-                FormaChip(label: option.label, selected: range == option) {
-                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                        range = option
-                    }
-                }
-                .accessibilityLabel(Self.accessibilityLabel(for: option))
-                .accessibilityAddTraits(range == option ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
+        SegmentedControl(
+            options: Range.allCases.map(\.label),
+            selectedIndex: Range.allCases.firstIndex(of: range) ?? 0,
+            accessibilityLabels: Range.allCases.map(Self.accessibilityLabel(for:))
+        ) { index in
+            range = Range.allCases[index]
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Chart time range")
@@ -297,6 +294,75 @@ struct ProgressScreen: View {
             RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                 .strokeBorder(palette.border, lineWidth: 1)
         }
+    }
+
+    // MARK: - Muscle balance and records
+
+    private var muscleBalance: some View {
+        let since = Calendar.current.date(byAdding: .day, value: -range.days, to: Date()) ?? .distantPast
+        let rows = TrainingStats.muscleSets(model.sessions, catalog: model.exercises, since: since)
+        let top = rows.map(\.sets).max() ?? 1
+        return chartCard(
+            title: "Muscle balance",
+            subtitle: range.subtitle,
+            empty: rows.isEmpty,
+            emptyMessage: "Log sets to see which muscles you train."
+        ) {
+            ForEach(rows) { row in
+                BarRow(
+                    label: row.group.label,
+                    value: "\(row.sets) \(row.sets == 1 ? "set" : "sets")",
+                    fraction: Double(row.sets) / Double(top)
+                )
+            }
+        }
+    }
+
+    private var recordsSection: some View {
+        let records = Array(TrainingStats.personalRecords(model.sessions).prefix(5))
+        return VStack(alignment: .leading, spacing: Spacing.md) {
+            SectionHeader(title: "Personal records")
+            if records.isEmpty {
+                FormaEmptyState(
+                    systemImage: "scalemass",
+                    title: "No records yet",
+                    message: "Log a weight with your sets and your heaviest lifts appear here."
+                )
+            } else {
+                GroupCard {
+                    ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
+                        recordRow(record)
+                        if index != records.count - 1 { FormaDivider() }
+                    }
+                }
+            }
+        }
+    }
+
+    private func recordRow(_ record: TrainingStats.PersonalRecord) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.exerciseName(record.exerciseId))
+                    .font(FormaFont.bodyFont(14, weight: .semibold))
+                    .foregroundStyle(palette.text)
+                Text(Formatters.shortDate(record.achievedAt))
+                    .font(FormaFont.bodyFont(11))
+                    .foregroundStyle(palette.textTertiary)
+            }
+            Spacer(minLength: Spacing.sm)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("\(Formatters.weight(kilograms: record.weightKg, units: model.units)) × \(record.reps)")
+                    .font(FormaFont.displayFont(17, weight: .bold))
+                    .foregroundStyle(palette.text)
+                if let change = record.changeKg, abs(change) >= 0.1 {
+                    Text("\(change > 0 ? "+" : "−")\(Formatters.weight(kilograms: abs(change), units: model.units)) last session")
+                        .font(FormaFont.bodyFont(11, weight: .medium))
+                        .foregroundStyle(change > 0 ? palette.accentText : palette.textSecondary)
+                }
+            }
+        }
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Check-ins

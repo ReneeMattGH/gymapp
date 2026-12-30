@@ -178,9 +178,9 @@ fun WorkoutsScreen(
             ) {
                 orderedDays.forEachIndexed { index, day ->
                     if (day.isRestDay) {
-                        ScheduleRow(day = day, isRest = true, onClick = null)
+                        ScheduleRow(day = day, isRest = true, isToday = day.id == state.todayDay?.id, onClick = null)
                     } else {
-                        ScheduleRow(day = day, isRest = false, onClick = { onOpenDay(day.id) })
+                        ScheduleRow(day = day, isRest = false, isToday = day.id == state.todayDay?.id, onClick = { onOpenDay(day.id) })
                     }
                     if (index != orderedDays.lastIndex) {
                         Box(Modifier.padding(start = 56.dp)) { FormaDivider() }
@@ -236,20 +236,28 @@ private fun PlanCard(
                 PlanStat(value = "${plan.sessionMinutes}m", label = "session target")
                 PlanStat(value = "${plan.totalExercises}", label = "exercises")
             }
-            if (splitName != null) {
-                Text(splitName, style = bodyFont(12f), fontWeight = FontWeight.SemiBold, color = colors.text)
-            }
-            rationale?.let {
-                Text(it, style = bodyFont(11f), color = colors.textSecondary)
-            }
-            volumeLine?.takeIf { it.isNotEmpty() }?.let {
-                Text("Weekly volume, direct sets: $it", style = bodyFont(11f), color = colors.textTertiary)
-            }
-            progressionLine?.let {
-                Text(it, style = bodyFont(11f), color = colors.textTertiary)
-            }
             supervisionNote?.let {
-                Text(it, style = bodyFont(11f), color = colors.textSecondary)
+                Text(it, style = bodyFont(12f), color = colors.textSecondary)
+            }
+            // The explanation is kept in full, one tap away, so the next action stays visible.
+            var showDetails by remember { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .formaClickable { showDetails = !showDetails },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Why this plan", style = bodyFont(13f, FontWeight.SemiBold), color = colors.accentText, modifier = Modifier.weight(1f))
+                FormaIcon(if (showDetails) "chevron.up" else "chevron.down", size = 16.dp, tint = colors.accentText)
+            }
+            if (showDetails) {
+                splitName?.let { Text(it, style = bodyFont(13f, FontWeight.SemiBold), color = colors.text) }
+                rationale?.let { Text(it, style = bodyFont(12f), color = colors.textSecondary) }
+                volumeLine?.takeIf { it.isNotEmpty() }?.let {
+                    Text("Weekly volume, direct sets: $it", style = bodyFont(12f), color = colors.textSecondary)
+                }
+                progressionLine?.let { Text(it, style = bodyFont(12f), color = colors.textSecondary) }
             }
             if (todayTrainingDay != null) {
                 PrimaryButton(
@@ -288,7 +296,7 @@ private fun PlanStat(value: String, label: String) {
 }
 
 @Composable
-private fun ScheduleRow(day: WorkoutDay, isRest: Boolean, onClick: (() -> Unit)?) {
+private fun ScheduleRow(day: WorkoutDay, isRest: Boolean, isToday: Boolean, onClick: (() -> Unit)?) {
     val colors = FormaTheme.colors
     Row(
         Modifier
@@ -302,13 +310,13 @@ private fun ScheduleRow(day: WorkoutDay, isRest: Boolean, onClick: (() -> Unit)?
             Modifier
                 .size(width = 40.dp, height = 36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (isRest) colors.surfaceRaised else colors.accentSoft),
+                .background(if (isToday) colors.accent else if (isRest) colors.surfaceRaised else colors.accentSoft),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 day.weekday?.let { Weekday.short(it) } ?: "—",
                 style = bodyFont(11f, FontWeight.SemiBold),
-                color = if (isRest) colors.textTertiary else colors.accentText,
+                color = if (isToday) colors.accentInk else if (isRest) colors.textTertiary else colors.accentText,
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -326,6 +334,7 @@ private fun ScheduleRow(day: WorkoutDay, isRest: Boolean, onClick: (() -> Unit)?
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (isToday) TagLabel(text = "Today")
         if (!isRest) {
             FormaIcon("chevron.right", size = 11.dp, tint = colors.textTertiary)
         }

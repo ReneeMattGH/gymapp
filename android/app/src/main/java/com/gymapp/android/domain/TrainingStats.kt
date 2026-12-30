@@ -57,6 +57,54 @@ object TrainingStats {
         }
     }
 
+    data class MuscleSets(val group: MuscleGroup, val sets: Int)
+
+    /** Logged working sets per primary muscle group for sessions started at or after [since]. */
+    fun muscleSets(sessions: List<WorkoutSession>, catalog: List<Exercise>, since: Long): List<MuscleSets> {
+        val byId = catalog.associateBy { it.id }
+        return completedSessions(sessions)
+            .filter { it.startedAt >= since }
+            .flatMap { it.sets }
+            .filter { !it.isWarmupSet }
+            .flatMap { byId[it.exerciseId]?.primaryGroups?.distinct().orEmpty() }
+            .groupingBy { it }
+            .eachCount()
+            .map { MuscleSets(it.key, it.value) }
+            .sortedWith(compareByDescending<MuscleSets> { it.sets }.thenBy { it.group.ordinal })
+    }
+
+    data class PersonalRecord(
+        val exerciseId: String,
+        val weightKg: Double,
+        val reps: Int,
+        val achievedAt: Long,
+        /** Top weight of the latest session minus the one before it; null with one session. */
+        val changeKg: Double?,
+    )
+
+    /** Heaviest logged set per exercise, most recently achieved first. */
+    fun personalRecords(sessions: List<WorkoutSession>): List<PersonalRecord> {
+        val perExercise = mutableMapOf<String, MutableList<CompletedSet>>()
+        val tops = mutableMapOf<String, MutableList<Double>>()
+        completedSessions(sessions).sortedBy { it.startedAt }.forEach { session ->
+            session.sets
+                .filter { !it.isWarmupSet && (it.weightKg ?: 0.0) > 0 && it.reps > 0 }
+                .groupBy { it.exerciseId }
+                .forEach { (id, sets) ->
+                    perExercise.getOrPut(id) { mutableListOf() }.addAll(sets)
+                    tops.getOrPut(id) { mutableListOf() }.add(sets.maxOf { it.weightKg!! })
+                }
+        }
+        return perExercise.map { (id, sets) ->
+            val best = sets.sortedWith(
+                compareByDescending<CompletedSet> { it.weightKg!! }.thenByDescending { it.reps }.thenBy { it.completedAt },
+            ).first()
+            val history = tops.getValue(id)
+            val change = if (history.size > 1) history.last() - history[history.size - 2] else null
+            PersonalRecord(id, best.weightKg!!, best.reps, best.completedAt, change)
+        }.sortedByDescending { it.achievedAt }
+    }
+
     fun lastDaysCounts(
         sessions: List<WorkoutSession>,
         days: Int,

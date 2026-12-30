@@ -136,11 +136,11 @@ struct CommunityRootView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 header
-                CommunitySectionChips(
-                    items: CommunitySection.allCases,
-                    title: \.title,
-                    selection: section
-                ) { newSection in
+                SegmentedControl(
+                    options: CommunitySection.allCases.map(\.title),
+                    selectedIndex: CommunitySection.allCases.firstIndex(of: section) ?? 0
+                ) { index in
+                    let newSection = CommunitySection.allCases[index]
                     guard newSection != section else { return }
                     section = newSection
                     Task {
@@ -156,6 +156,7 @@ struct CommunityRootView: View {
                         }
                     }
                 }
+                .padding(.horizontal, Spacing.xl)
 
                 if let error = store.actionError {
                     ErrorBanner(message: error) {

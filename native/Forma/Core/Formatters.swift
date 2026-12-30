@@ -224,6 +224,63 @@ enum TrainingStats {
         }
     }
 
+    struct MuscleSets: Identifiable, Equatable {
+        let group: MuscleGroup
+        let sets: Int
+        var id: String { group.rawValue }
+    }
+
+    /// Logged working sets per primary muscle group for sessions started at or after `since`.
+    static func muscleSets(_ sessions: [WorkoutSession], catalog: [Exercise], since: Date) -> [MuscleSets] {
+        let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var counts: [MuscleGroup: Int] = [:]
+        for session in completedSessions(sessions) where session.startedAt >= since {
+            for set in session.sets where !set.isWarmupSet {
+                for group in byID[set.exerciseId]?.primaryGroups ?? [] {
+                    counts[group, default: 0] += 1
+                }
+            }
+        }
+        return counts.map { MuscleSets(group: $0.key, sets: $0.value) }
+            .sorted { $0.sets != $1.sets ? $0.sets > $1.sets : $0.group.rawValue < $1.group.rawValue }
+    }
+
+    struct PersonalRecord: Identifiable, Equatable {
+        let exerciseId: String
+        let weightKg: Double
+        let reps: Int
+        let achievedAt: Date
+        /// Top weight of the latest session minus the one before it; nil with one session.
+        let changeKg: Double?
+        var id: String { exerciseId }
+    }
+
+    /// Heaviest logged set per exercise, most recently achieved first.
+    static func personalRecords(_ sessions: [WorkoutSession]) -> [PersonalRecord] {
+        var perExercise: [String: [CompletedSet]] = [:]
+        var tops: [String: [Double]] = [:]
+        for session in completedSessions(sessions).sorted(by: { $0.startedAt < $1.startedAt }) {
+            let weighted = session.sets.filter { !$0.isWarmupSet && ($0.weightKg ?? 0) > 0 && $0.reps > 0 }
+            for (id, sets) in Dictionary(grouping: weighted, by: \.exerciseId) {
+                perExercise[id, default: []] += sets
+                tops[id, default: []].append(sets.compactMap(\.weightKg).max() ?? 0)
+            }
+        }
+        return perExercise.compactMap { id, sets in
+            let best = sets.min { a, b in
+                let (x, y) = (a.weightKg ?? 0, b.weightKg ?? 0)
+                if x != y { return x > y }
+                if a.reps != b.reps { return a.reps > b.reps }
+                return a.completedAt < b.completedAt
+            }
+            guard let best, let weight = best.weightKg else { return nil }
+            let history = tops[id] ?? []
+            let change = history.count > 1 ? history[history.count - 1] - history[history.count - 2] : nil
+            return PersonalRecord(exerciseId: id, weightKg: weight, reps: best.reps, achievedAt: best.completedAt, changeKg: change)
+        }
+        .sorted { $0.achievedAt > $1.achievedAt }
+    }
+
     struct MonthCount: Identifiable {
         let start: Date
         let value: Int

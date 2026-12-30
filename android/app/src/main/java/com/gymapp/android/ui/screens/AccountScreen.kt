@@ -1,5 +1,7 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.ui.components.BrandMark
+import com.gymapp.android.ui.components.SegmentedControl
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -159,11 +161,20 @@ fun AccountScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.xl),
             ) {
                 if (state.pendingVerification == null) {
-                    PageHeading(
-                        eyebrow = "Account",
-                        title = "Forma account.",
-                        subtitle = "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way.",
-                    )
+                    Column(
+                        Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        BrandMark(size = 56.dp)
+                        Text("Forma account.", style = displayFont(30f, FontWeight.Bold), color = colors.text)
+                        Text(
+                            "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way.",
+                            style = bodyFont(14f),
+                            color = colors.textSecondary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
                 state.accountNotice?.let { NoticeBanner(message = it, icon = "checkmark.circle", accent = true) }
                 error?.let { ErrorBanner(message = it) }
@@ -312,22 +323,19 @@ fun AccountScreen(
                     else -> {
                         // Signed out
                         Column(verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                AccountMode.entries.forEach { item ->
-                                    FormaChip(
-                                        label = item.title,
-                                        selected = mode == item,
-                                        onClick = {
-                                            if (mode == item) return@FormaChip
-                                            mode = item
+                            SegmentedControl(
+                                options = AccountMode.entries.map { it.title },
+                                selectedIndex = mode.ordinal,
+                                onSelect = { index ->
+                                    val picked = AccountMode.entries[index]
+                                            if (mode == picked) return@SegmentedControl
+                                            mode = picked
                                             error = null
                                             didAttemptSubmit = false
                                             model.clearAccountMessages()
                                             model.clearNotice()
-                                        },
-                                    )
-                                }
-                            }
+                                },
+                            )
 
                             FormaCard {
                                 if (mode == AccountMode.CREATE) {

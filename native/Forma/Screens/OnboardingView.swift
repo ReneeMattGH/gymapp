@@ -100,16 +100,16 @@ struct OnboardingView: View {
                     .foregroundStyle(palette.textSecondary)
                     .contentTransition(.numericText())
             }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(palette.surfaceRaised)
+            // One segment per step, so the length of the journey is visible.
+            HStack(spacing: 4) {
+                ForEach(0..<totalSteps, id: \.self) { index in
                     Capsule()
-                        .fill(palette.accent)
-                        .frame(width: max(8, geometry.size.width * CGFloat(step + 1) / CGFloat(totalSteps)))
-                        .animation(.smooth(duration: 0.35), value: step)
+                        .fill(index <= step ? palette.accent : palette.surfaceRaised)
+                        .frame(height: 5)
                 }
             }
-            .frame(height: 3)
+            .animation(.smooth(duration: 0.35), value: step)
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, Spacing.xl)
         .padding(.top, Spacing.sm)

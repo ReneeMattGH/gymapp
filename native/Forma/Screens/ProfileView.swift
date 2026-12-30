@@ -16,6 +16,7 @@ struct ProfileView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
                     profileHeader
+                    statStrip
                     if let error {
                         ErrorBanner(message: error)
                     }
@@ -72,28 +73,35 @@ struct ProfileView: View {
     }
 
     private var profileHeader: some View {
-        HStack(spacing: Spacing.lg) {
+        VStack(spacing: 6) {
             PhotosPicker(selection: $photoItem, matching: .images) {
-                ProfileAvatar(profile: model.profile, size: 72, showsCameraBadge: true)
+                ProfileAvatar(profile: model.profile, size: 96, showsCameraBadge: true)
             }
             .buttonStyle(.plain)
             .disabled(photoBusy)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(model.profile?.name ?? "Your profile")
-                    .font(FormaFont.displayFont(26, weight: .bold))
-                    .foregroundStyle(palette.text)
-                Text("Stored on this device")
-                    .font(FormaFont.bodyFont(12))
-                    .foregroundStyle(palette.textTertiary)
-                HStack(spacing: 6) {
-                    if let profile = model.profile {
-                        TagLabel(text: profile.experience.label, color: palette.textSecondary)
-                        TagLabel(text: profile.environment.label, color: palette.textTertiary)
-                    }
+            Text(model.profile?.name ?? "Your profile")
+                .font(FormaFont.displayFont(28, weight: .bold))
+                .foregroundStyle(palette.text)
+                .multilineTextAlignment(.center)
+            Text("Stored on this device")
+                .font(FormaFont.bodyFont(12))
+                .foregroundStyle(palette.textTertiary)
+            HStack(spacing: 6) {
+                if let profile = model.profile {
+                    TagLabel(text: profile.experience.label)
+                    TagLabel(text: profile.environment.label, color: palette.textSecondary)
                 }
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var statStrip: some View {
+        StatStrip(items: [
+            ("\(model.completedSessions.count)", "sessions"),
+            ("\(TrainingStats.currentStreak(model.sessions))", "day streak"),
+            ("\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", "reps"),
+        ])
     }
 
     private var profilesSection: some View {
@@ -214,12 +222,14 @@ struct ProfileView: View {
     private var accountSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(title: "Forma account")
-            NavigationLink {
-                AccountView()
-            } label: {
-                settingsRow(icon: "person.crop.circle.badge.checkmark", title: accountTitle, detail: accountDetail)
+            GroupCard {
+                NavigationLink {
+                    AccountView()
+                } label: {
+                    settingsRow(icon: "person.crop.circle.badge.checkmark", title: accountTitle, detail: accountDetail)
+                }
+                .buttonStyle(PressableScaleStyle())
             }
-            .buttonStyle(PressableScaleStyle())
         }
     }
 
@@ -236,24 +246,28 @@ struct ProfileView: View {
     private var trainingSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(title: "Training")
+            GroupCard {
             NavigationLink {
                 PreferencesView()
             } label: {
                 settingsRow(icon: "slider.horizontal.3", title: "Training profile", detail: "Schedule, equipment, goals, units")
             }
             .buttonStyle(PressableScaleStyle())
+            FormaDivider()
             NavigationLink {
                 RemindersView()
             } label: {
                 settingsRow(icon: "bell", title: "Reminders", detail: remindersDetail)
             }
             .buttonStyle(PressableScaleStyle())
+            FormaDivider()
             NavigationLink {
                 HealthView()
             } label: {
                 settingsRow(icon: "heart.text.square", title: "Apple Health", detail: model.healthOptIn ? "Opted in · read-only" : "Not connected")
             }
             .buttonStyle(PressableScaleStyle())
+            }
         }
     }
 
@@ -321,6 +335,7 @@ struct ProfileView: View {
     private var appSection: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(title: "App")
+            GroupCard {
             NavigationLink {
                 HelpView()
             } label: {
@@ -328,10 +343,12 @@ struct ProfileView: View {
             }
             .buttonStyle(PressableScaleStyle())
             if let url = URL(string: UIApplication.openSettingsURLString) {
+                FormaDivider()
                 Link(destination: url) {
                     settingsRow(icon: "gearshape", title: "iOS Settings", detail: "Notifications, Health, camera permissions")
                 }
                 .buttonStyle(PressableScaleStyle())
+            }
             }
         }
     }
@@ -393,12 +410,8 @@ struct ProfileView: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(palette.textTertiary)
         }
-        .padding(Spacing.md)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
-        }
+        .padding(.vertical, Spacing.md)
+        .contentShape(Rectangle())
     }
 
     private var version: String {

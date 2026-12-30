@@ -222,3 +222,35 @@ final class PlanValidatorTests: XCTestCase {
         XCTAssertNotNil(issues.first { $0.message.contains("set count") })
     }
 }
+
+final class TrainingAnalyticsTests: XCTestCase {
+    private func session(_ id: String, daysAgo: Int, weights: [Double?]) -> WorkoutSession {
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000 - Double(daysAgo) * 86_400)
+        return WorkoutSession(
+            id: id, userId: "user-1", planDayId: nil, title: "Session", focus: [],
+            startedAt: start, endedAt: start.addingTimeInterval(3600), durationSeconds: 3600,
+            status: .completed,
+            sets: weights.enumerated().map { index, weight in
+                CompletedSet(
+                    id: "\(id)-\(index)", sessionId: id, workoutExerciseId: nil, exerciseId: "push-up",
+                    setNumber: index + 1, reps: 8, weightKg: weight, completedAt: start
+                )
+            },
+            notes: nil
+        )
+    }
+
+    func testPersonalRecordKeepsHeaviestSetAndReportsLatestChange() {
+        let records = TrainingStats.personalRecords([
+            session("a", daysAgo: 7, weights: [50, 40]),
+            session("b", daysAgo: 0, weights: [45]),
+        ])
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.weightKg, 50)
+        XCTAssertEqual(records.first?.changeKg, -5)
+    }
+
+    func testSetsWithoutWeightProduceNoRecord() {
+        XCTAssertTrue(TrainingStats.personalRecords([session("a", daysAgo: 0, weights: [nil])]).isEmpty)
+    }
+}

@@ -72,10 +72,10 @@ struct CommunityMemberRow: View {
 
     var body: some View {
         HStack(spacing: Spacing.md) {
-            CommunityAvatar(name: member.displayName, urlString: member.avatarURL)
+            CommunityAvatar(name: member.displayName, urlString: member.avatarURL, size: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text(member.displayName)
-                    .font(FormaFont.bodyFont(14, weight: .semibold))
+                    .font(FormaFont.displayFont(16, weight: .semibold))
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
                 Text(subtitle)

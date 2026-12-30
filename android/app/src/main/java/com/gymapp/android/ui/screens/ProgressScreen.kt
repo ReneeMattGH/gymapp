@@ -1,5 +1,9 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.domain.ExerciseCatalog
+import com.gymapp.android.ui.components.GroupCard
+import com.gymapp.android.ui.components.BarRow
+import com.gymapp.android.ui.components.SegmentedControl
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +59,6 @@ import com.gymapp.android.store.FormaViewModel
 import com.gymapp.android.ui.components.CardStyle
 import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaCard
-import com.gymapp.android.ui.components.FormaChip
 import com.gymapp.android.ui.components.FormaDivider
 import com.gymapp.android.ui.components.FormaEmptyState
 import com.gymapp.android.ui.components.FormaIcon
@@ -199,16 +202,11 @@ fun ProgressScreen(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            RangeOption.entries.forEach { option ->
-                FormaChip(
-                    label = option.label,
-                    selected = range == option,
-                    onClick = { range = option },
-                )
-            }
-            Spacer(Modifier.weight(1f))
-        }
+        SegmentedControl(
+            options = RangeOption.entries.map { it.label },
+            selectedIndex = range.ordinal,
+            onSelect = { range = RangeOption.entries[it] },
+        )
 
         ChartCard(
             title = range.title,
@@ -232,6 +230,10 @@ fun ProgressScreen(
                 showLabels = true,
             )
         }
+
+        MuscleBalance(state = state, since = cutoff, subtitle = range.subtitle)
+
+        PersonalRecords(state = state)
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SectionHeader(title = "Check-ins", actionLabel = "Log check-in", onAction = { showCheckIn = true })
@@ -305,6 +307,78 @@ fun ProgressScreen(
             },
             onDismiss = { showCheckIn = false },
         )
+    }
+}
+
+@Composable
+private fun MuscleBalance(state: FormaUiState, since: Long, subtitle: String) {
+    val rows = TrainingStats.muscleSets(state.sessions, state.exercises, since)
+    ChartCard(
+        title = "Muscle balance",
+        subtitle = subtitle,
+        empty = rows.isEmpty(),
+        emptyMessage = "Log sets to see which muscles you train.",
+    ) {
+        val top = rows.maxOf { it.sets }
+        rows.forEach { row ->
+            BarRow(
+                label = row.group.label,
+                value = "${row.sets} ${if (row.sets == 1) "set" else "sets"}",
+                fraction = row.sets.toFloat() / top,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PersonalRecords(state: FormaUiState) {
+    val colors = FormaTheme.colors
+    val records = TrainingStats.personalRecords(state.sessions).take(5)
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        SectionHeader(title = "Personal records")
+        if (records.isEmpty()) {
+            FormaEmptyState(
+                icon = "scalemass",
+                title = "No records yet",
+                message = "Log a weight with your sets and your heaviest lifts appear here.",
+            )
+        } else {
+            GroupCard {
+                records.forEachIndexed { index, record ->
+                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                state.exercises.firstOrNull { it.id == record.exerciseId }?.name
+                                    ?: ExerciseCatalog.name(record.exerciseId),
+                                style = bodyFont(14f, FontWeight.SemiBold),
+                                color = colors.text,
+                            )
+                            Text(
+                                Formatters.shortDate(FormaDate.date(record.achievedAt)),
+                                style = bodyFont(11f),
+                                color = colors.textTertiary,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "${Formatters.weight(record.weightKg, state.units)} × ${record.reps}",
+                                style = displayFont(17f, FontWeight.Bold),
+                                color = colors.text,
+                            )
+                            val change = record.changeKg
+                            if (change != null && abs(change) >= 0.1) {
+                                Text(
+                                    (if (change > 0) "+" else "−") + Formatters.weight(abs(change), state.units) + " last session",
+                                    style = bodyFont(11f, FontWeight.Medium),
+                                    color = if (change > 0) colors.accentText else colors.textSecondary,
+                                )
+                            }
+                        }
+                    }
+                    if (index != records.lastIndex) FormaDivider()
+                }
+            }
+        }
     }
 }
 

@@ -184,21 +184,7 @@ fun RemindersScreen(
                     color = colors.textSecondary,
                 )
                 if (!permissionGranted) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(Radius.md))
-                            .background(colors.accent)
-                            .formaClickable { openNotificationSettings(context) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "Open Android settings",
-                            style = bodyFont(13f, FontWeight.SemiBold),
-                            color = colors.accentInk,
-                        )
-                    }
+                    PrimaryButton(title = "Open Android settings", icon = "gearshape", onClick = { openNotificationSettings(context) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     FormaIcon("checkmark.circle", size = 12.dp, tint = colors.textTertiary)
