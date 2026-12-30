@@ -15,21 +15,13 @@
 
         <ImageView
             android:id="@+id/widget_brand_mark"
-            android:layout_width="17dp"
-            android:layout_height="17dp"
+            android:layout_width="wrap_content"
+            android:layout_height="11dp"
+            android:adjustViewBounds="true"
+            android:scaleType="fitStart"
+            android:src="@drawable/ic_widget_brand"
             android:contentDescription="@null"
             android:importantForAccessibility="no" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:fontFamily="@font/space_grotesk_bold"
-            android:includeFontPadding="false"
-            android:letterSpacing="0.18"
-            android:text="@string/widget_brand"
-            android:textColor="@color/widget_text"
-            android:textSize="10sp" />
 
         <TextView
             android:layout_width="0dp"

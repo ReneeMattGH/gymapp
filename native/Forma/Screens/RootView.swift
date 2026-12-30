@@ -68,15 +68,14 @@ struct LaunchView: View {
     @State private var pulse = false
 
     var body: some View {
-        VStack(spacing: Spacing.lg) {
-            BrandMark(size: 58, color: palette.accentText)
-                .scaleEffect(pulse ? 1.04 : 0.98)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulse)
-            Text("ELHA")
-                .font(FormaFont.displayFont(17, weight: .bold))
-                .tracking(5)
-                .foregroundStyle(palette.text)
-        }
+        // Same symbol, size and position as the system launch screen, so nothing jumps.
+        BrandMark(size: 72, color: palette.accentText)
+            .scaleEffect(pulse ? 1.04 : 0.98)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulse)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .ignoresSafeArea()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Elha")
         .onAppear { pulse = true }
     }
 }

@@ -76,7 +76,7 @@ import com.gymapp.android.ui.components.SectionHeader
 import com.gymapp.android.ui.components.SetDots
 import com.gymapp.android.ui.components.StatTile
 import com.gymapp.android.ui.components.TextButton
-import com.gymapp.android.ui.components.Wordmark
+import com.gymapp.android.ui.components.BrandMark
 import com.gymapp.android.ui.components.formaClickable
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
@@ -171,7 +171,7 @@ fun ActiveWorkoutScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Wordmark(compact = true)
+                BrandMark(size = 24.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         workout.title,

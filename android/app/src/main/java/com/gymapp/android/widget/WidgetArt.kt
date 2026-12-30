@@ -3,34 +3,14 @@ package com.gymapp.android.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.gymapp.android.R
-import kotlin.math.roundToInt
 
 /** Bitmap art that RemoteViews cannot express with XML alone. */
 object WidgetArt {
-    fun brandMark(context: Context, sizePx: Int, color: Int): Bitmap {
-        val size = maxOf(1, sizePx)
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val w = size.toFloat()
-        val h = size.toFloat()
-        val bar = w * 0.16f
-        val gap = w * 0.10f
-        val radius = bar / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        canvas.drawRoundRect(RectF(0f, h * 0.55f, bar, h), radius, radius, paint)
-        canvas.drawRoundRect(RectF(bar + gap, h * 0.28f, bar * 2f + gap, h), radius, radius, paint)
-        paint.alpha = (Color.alpha(color) * 0.75f).roundToInt()
-        val thirdLeft = (bar + gap) * 2f
-        canvas.drawRoundRect(RectF(thirdLeft, h * 0.06f, thirdLeft + bar, h), radius, radius, paint)
-        return bitmap
-    }
-
     fun weekRing(
         context: Context,
         sizePx: Int,

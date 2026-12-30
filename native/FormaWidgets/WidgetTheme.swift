@@ -63,44 +63,16 @@ enum WidgetText {
     }
 }
 
+/// The signature H. Geometry is generated in `Shared/ElhaLogo.swift`.
 struct WidgetBrandMark: View {
     var size: CGFloat = 16
     var color: Color
 
     var body: some View {
-        Canvas { context, canvasSize in
-            let rect = CGRect(origin: .zero, size: canvasSize)
-            let lineWidth = canvasSize.width * 0.115
-            let inset = lineWidth / 2 + canvasSize.width * 0.06
-            let arcRect = rect.insetBy(dx: inset, dy: inset)
-
-            var arc = Path()
-            arc.addArc(
-                center: CGPoint(x: rect.midX, y: rect.midY),
-                radius: min(arcRect.width, arcRect.height) / 2,
-                startAngle: .degrees(38),
-                endAngle: .degrees(342),
-                clockwise: false
-            )
-            context.stroke(arc, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-
-            var bar = Path()
-            let barY = rect.midY + rect.height * 0.02
-            bar.move(to: CGPoint(x: rect.width * 0.34, y: barY))
-            bar.addLine(to: CGPoint(x: rect.width * 0.66, y: barY))
-            context.stroke(bar, with: .color(color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-
-            let dotSize = canvasSize.width * 0.13
-            let dot = Path(ellipseIn: CGRect(
-                x: rect.width * 0.635,
-                y: barY - dotSize / 2,
-                width: dotSize,
-                height: dotSize
-            ))
-            context.fill(dot, with: .color(color))
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        ElhaSymbol()
+            .fill(color)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 

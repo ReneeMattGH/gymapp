@@ -1,5 +1,6 @@
 package com.gymapp.android.ui.screens
 
+import com.gymapp.android.ui.components.Wordmark
 import com.gymapp.android.ui.components.ReturningToggle
 import com.gymapp.android.ui.components.MuscleFocusPicker
 import com.gymapp.android.domain.programming.TrainingHistoryAnalyzer
@@ -231,6 +232,7 @@ fun ProfileScreen(
                 onDelete = { confirmDelete = true },
             )
 
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Wordmark(height = 20.dp) }
             Text(
                 "Elha ${BuildConfig.VERSION_NAME} · Local database",
                 style = bodyFont(10f),

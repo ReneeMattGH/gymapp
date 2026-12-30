@@ -45,11 +45,7 @@ private struct BrandRow: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            WidgetBrandMark(size: 13, color: palette.accent)
-            Text("ELHA")
-                .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                .tracking(1.5)
-                .foregroundStyle(palette.textSecondary)
+            ElhaWordmark(height: 9, text: palette.text, accent: palette.accentText, compact: true)
             Spacer(minLength: 0)
             if let trailingIcon {
                 Image(systemName: trailingIcon)
@@ -333,7 +329,7 @@ private struct MediumNoPlanView: View {
                 WidgetCTA(title: "Open Elha", systemImage: "arrow.up.right", url: WidgetLinks.today, palette: palette)
             }
             Spacer(minLength: 0)
-            WidgetBrandMark(size: 42, color: palette.accent)
+            WidgetBrandMark(size: 42, color: palette.accentText)
                 .opacity(0.35)
                 .accessibilityHidden(true)
         }
@@ -385,12 +381,8 @@ private struct LargeHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 7) {
-            WidgetBrandMark(size: 17, color: palette.accent)
-            VStack(alignment: .leading, spacing: 0) {
-                Text("ELHA")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.8)
-                    .foregroundStyle(palette.text)
+            VStack(alignment: .leading, spacing: 4) {
+                ElhaWordmark(height: 11, text: palette.text, accent: palette.accentText, compact: true)
                 Text("Fitness command center")
                     .font(.system(size: 8.5, weight: .medium, design: .rounded))
                     .foregroundStyle(palette.textTertiary)
@@ -618,11 +610,7 @@ private struct LargeNoPlanView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                WidgetBrandMark(size: 17, color: palette.accent)
-                Text("ELHA")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.8)
-                    .foregroundStyle(palette.text)
+                ElhaWordmark(height: 11, text: palette.text, accent: palette.accentText, compact: true)
                 Spacer(minLength: 4)
                 FreshnessLabel(snapshot: snapshot, now: Date(), palette: palette)
             }

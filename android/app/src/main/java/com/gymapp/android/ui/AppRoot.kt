@@ -1,5 +1,7 @@
 package com.gymapp.android.ui
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
@@ -374,16 +376,10 @@ private fun LaunchScreen() {
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
         label = "launchPulse",
     )
+    // Same symbol, size and position as the system launch screen, so nothing jumps.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
-            Box(Modifier.scale(pulse)) {
-                BrandMark(size = 58.dp, color = colors.accentText)
-            }
-            Text(
-                "ELHA",
-                style = displayFont(17f, FontWeight.Bold).copy(letterSpacing = 5.sp),
-                color = colors.text,
-            )
+        Box(Modifier.scale(pulse).semantics { contentDescription = "Elha" }) {
+            BrandMark(size = 72.dp, color = colors.accentText)
         }
     }
 }

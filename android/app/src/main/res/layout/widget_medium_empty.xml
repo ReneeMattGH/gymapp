@@ -22,21 +22,13 @@
 
             <ImageView
                 android:id="@+id/widget_brand_mark"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
+                android:layout_width="wrap_content"
+                android:layout_height="9dp"
+                android:adjustViewBounds="true"
+                android:scaleType="fitStart"
+                android:src="@drawable/ic_widget_brand"
                 android:contentDescription="@null"
                 android:importantForAccessibility="no" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
-                android:fontFamily="@font/space_grotesk_bold"
-                android:includeFontPadding="false"
-                android:letterSpacing="0.16"
-                android:text="@string/widget_brand"
-                android:textColor="@color/widget_text_secondary"
-                android:textSize="8.5sp" />
         </LinearLayout>
 
         <TextView
@@ -106,6 +98,7 @@
         android:layout_width="42dp"
         android:layout_height="42dp"
         android:layout_marginStart="12dp"
+        android:src="@drawable/ic_widget_symbol"
         android:alpha="0.35"
         android:contentDescription="@null"
         android:importantForAccessibility="no" />

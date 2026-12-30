@@ -8,7 +8,6 @@
 
     <string name="widget_name">Fitness Command Center</string>
     <string name="widget_description">Today\'s session, weekly progress, streak and seven-day activity from Elha.</string>
-    <string name="widget_brand">ELHA</string>
     <string name="widget_command_center">Fitness command center</string>
     <string name="widget_this_week">THIS WEEK</string>
     <string name="widget_this_week_label">this week</string>

@@ -31,6 +31,8 @@ struct ProfileView: View {
                         systemImage: "heart.text.square"
                     )
                     dangerZone
+                    Wordmark(height: 20)
+                        .frame(maxWidth: .infinity)
                     Text("Elha \(version) · Local database")
                         .font(FormaFont.bodyFont(10))
                         .foregroundStyle(palette.textTertiary)

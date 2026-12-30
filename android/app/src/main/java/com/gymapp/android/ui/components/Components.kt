@@ -1,5 +1,9 @@
 package com.gymapp.android.ui.components
 
+import com.gymapp.android.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.layout.aspectRatio
 import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
@@ -203,39 +207,28 @@ fun PageHeading(eyebrow: String? = null, title: String, subtitle: String? = null
 
 // MARK: - Brand
 
+/** The signature H on its own, for launch, sign-in and tight headers. */
 @Composable
 fun BrandMark(size: Dp = 28.dp, color: Color = FormaTheme.colors.accentText) {
-    Canvas(Modifier.size(size)) {
-        val w = this.size.width
-        val line = w * 0.115f
-        val inset = line / 2f + w * 0.06f
-        drawArc(
-            color = color,
-            startAngle = 38f,
-            sweepAngle = 304f,
-            useCenter = false,
-            topLeft = Offset(inset, inset),
-            size = Size(w - inset * 2f, w - inset * 2f),
-            style = Stroke(width = line, cap = StrokeCap.Round),
-        )
-        val barY = w * 0.52f
-        drawLine(color, Offset(w * 0.34f, barY), Offset(w * 0.66f, barY), line, StrokeCap.Round)
-        drawCircle(color, radius = w * 0.065f, center = Offset(w * 0.70f, barY))
+    Icon(
+        painterResource(R.drawable.elha_symbol),
+        contentDescription = null,
+        tint = color,
+        modifier = Modifier.size(size),
+    )
+}
+
+/** The Elha wordmark. Its H is the symbol, so the two are never shown side by side. */
+@Composable
+fun Wordmark(height: Dp = 22.dp) {
+    val colors = FormaTheme.colors
+    Box(Modifier.height(height).aspectRatio(WORDMARK_RATIO).semantics { contentDescription = "Elha" }) {
+        Icon(painterResource(R.drawable.elha_wordmark_letters), null, Modifier.fillMaxSize(), colors.text)
+        Icon(painterResource(R.drawable.elha_wordmark_h), null, Modifier.fillMaxSize(), colors.accentText)
     }
 }
 
-@Composable
-fun Wordmark(compact: Boolean = false) {
-    val colors = FormaTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        BrandMark(size = if (compact) 22.dp else 26.dp)
-        Text(
-            "ELHA",
-            style = displayFont(if (compact) 13f else 15f, FontWeight.Bold).copy(letterSpacing = 3.sp),
-            color = colors.text,
-        )
-    }
-}
+private const val WORDMARK_RATIO = 344f / 104f
 
 // MARK: - Buttons
 

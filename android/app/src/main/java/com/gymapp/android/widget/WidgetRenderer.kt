@@ -92,7 +92,6 @@ class WidgetRenderer(private val context: Context) {
 
     private fun bindSmallToday(views: RemoteViews, appWidgetId: Int, snapshot: WidgetSnapshot) {
         val copy = WidgetStateCopy.forSnapshot(snapshot)
-        bindBrand(views, 13)
         bindStateIcon(views, snapshot.today.state)
         views.setTextViewText(R.id.widget_eyebrow, copy.eyebrow)
         views.setTextViewText(R.id.widget_title, copy.title)
@@ -106,7 +105,6 @@ class WidgetRenderer(private val context: Context) {
 
     private fun bindSmallWeekly(views: RemoteViews, appWidgetId: Int, snapshot: WidgetSnapshot, now: Long) {
         val week = snapshot.week
-        bindBrand(views, 12)
         bindStateIcon(views, snapshot.today.state)
         views.setTextViewText(R.id.widget_eyebrow, app.getString(R.string.widget_this_week))
         views.setImageViewBitmap(R.id.widget_ring, WidgetArt.weekRing(app, dp(46), week, palette))
@@ -123,7 +121,6 @@ class WidgetRenderer(private val context: Context) {
     }
 
     private fun bindSmallConsistency(views: RemoteViews, appWidgetId: Int, snapshot: WidgetSnapshot, now: Long) {
-        bindBrand(views, 12)
         bindStateIcon(views, snapshot.today.state)
         views.setTextViewText(R.id.widget_eyebrow, app.getString(R.string.widget_consistency))
         views.setTextViewText(R.id.widget_streak, snapshot.streak.toString())
@@ -144,7 +141,6 @@ class WidgetRenderer(private val context: Context) {
     private fun bindMedium(views: RemoteViews, appWidgetId: Int, snapshot: WidgetSnapshot, now: Long) {
         val copy = WidgetStateCopy.forSnapshot(snapshot)
         val week = snapshot.week
-        bindBrand(views, 13)
         bindStateIcon(views, snapshot.today.state)
         views.setTextViewText(R.id.widget_eyebrow, copy.eyebrow)
         views.setTextViewText(R.id.widget_title, copy.title)
@@ -169,7 +165,6 @@ class WidgetRenderer(private val context: Context) {
     private fun bindLarge(views: RemoteViews, appWidgetId: Int, snapshot: WidgetSnapshot, now: Long) {
         val copy = WidgetStateCopy.forSnapshot(snapshot)
         val week = snapshot.week
-        bindBrand(views, 15)
         bindStateIcon(views, snapshot.today.state)
         views.setTextViewText(R.id.widget_date, WidgetText.dayAndMonth(now, zone))
         bindFreshness(views, snapshot.generatedAt, now)
@@ -209,7 +204,6 @@ class WidgetRenderer(private val context: Context) {
     }
 
     private fun bindEmpty(views: RemoteViews, appWidgetId: Int, medium: Boolean, snapshot: WidgetSnapshot, now: Long) {
-        bindBrand(views, if (medium) 13 else 17)
         views.setTextViewText(R.id.widget_empty_title, app.getString(R.string.widget_empty_title))
         views.setTextViewText(
             R.id.widget_empty_body,
@@ -217,19 +211,13 @@ class WidgetRenderer(private val context: Context) {
         )
         val copy = WidgetStateCopy.forSnapshot(snapshot)
         bindCta(views, appWidgetId, copy)
-        if (medium) {
-            views.setImageViewBitmap(R.id.widget_empty_mark, WidgetArt.brandMark(app, dp(42), palette.accent))
-        } else {
+        if (!medium) {
             bindFreshness(views, snapshot.generatedAt, now)
         }
         bindRoot(views, appWidgetId, AppDeepLink.TODAY)
     }
 
     // MARK: - Shared pieces
-
-    private fun bindBrand(views: RemoteViews, sizeDp: Int) {
-        views.setImageViewBitmap(R.id.widget_brand_mark, WidgetArt.brandMark(app, dp(sizeDp), palette.accent))
-    }
 
     private fun bindStateIcon(views: RemoteViews, state: WidgetTodayState) {
         views.setImageViewResource(R.id.widget_state_icon, stateIcon(state))

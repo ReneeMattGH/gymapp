@@ -15,6 +15,8 @@
 		B10000000000000000000015 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* WidgetSnapshot.swift */; };
 		B10000000000000000000016 /* WidgetSharedDataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* WidgetSharedDataStore.swift */; };
 		B10000000000000000000017 /* WidgetTimelineLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* WidgetTimelineLogic.swift */; };
+		B1000000000000000000E1A1 /* ElhaLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000E1A0 /* ElhaLogo.swift */; };
+		B1000000000000000000E1A2 /* ElhaLogo.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000E1A0 /* ElhaLogo.swift */; };
 		C10000000000000000000001 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000002 /* GRDB */; };
 		C10000000000000000000004 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000005 /* GRDB */; };
 /* End PBXBuildFile section */
@@ -66,6 +68,7 @@
 		B1000000000000000000000F /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
 		B10000000000000000000010 /* WidgetSharedDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSharedDataStore.swift; sourceTree = "<group>"; };
 		B10000000000000000000011 /* WidgetTimelineLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetTimelineLogic.swift; sourceTree = "<group>"; };
+		B1000000000000000000E1A0 /* ElhaLogo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElhaLogo.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -162,6 +165,7 @@
 				B1000000000000000000000F /* WidgetSnapshot.swift */,
 				B10000000000000000000010 /* WidgetSharedDataStore.swift */,
 				B10000000000000000000011 /* WidgetTimelineLogic.swift */,
+				B1000000000000000000E1A0 /* ElhaLogo.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -366,6 +370,7 @@
 				B10000000000000000000012 /* WidgetSnapshot.swift in Sources */,
 				B10000000000000000000013 /* WidgetSharedDataStore.swift in Sources */,
 				B10000000000000000000014 /* WidgetTimelineLogic.swift in Sources */,
+				B1000000000000000000E1A1 /* ElhaLogo.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -391,6 +396,7 @@
 				B10000000000000000000015 /* WidgetSnapshot.swift in Sources */,
 				B10000000000000000000016 /* WidgetSharedDataStore.swift in Sources */,
 				B10000000000000000000017 /* WidgetTimelineLogic.swift in Sources */,
+				B1000000000000000000E1A2 /* ElhaLogo.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
