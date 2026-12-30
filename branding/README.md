@@ -4,16 +4,16 @@
 
 ## The idea
 
-The H is a hex dumbbell: two slim heads, a long grip, and a lighter plate on each end.
-E and H are the big letters, in lime on black; L and A support them in white. Each
-head is a true hex bar with a lit, a flat and a shaded face, and the faces meet exactly
-at the cut corners.
+The H is a hex dumbbell: two heavy heads, a grip, and a lighter plate on each end.
+E and H are the big letters, in lime on black; L and A support them in white. The
+ten-degree lean gives it drive, and the cut corners come from real hex weights.
 
 ## Construction
 
-On a cap height of 100: heads 24 wide with 7 by 13 cuts, grip 37 by 13, end plates 9.5
-by 53, gaps 3.5, lean 13 degrees. The E has the same 24 stem and lit left face. L and A
-are 64 high. Light comes from the top left.
+The dumbbell: heads 30 by 84, end plates 15 by 46, grip 30 by 23, gaps 4, lean 10
+degrees. In the word it is scaled evenly so the H is as tall as the E. On that height
+of 100, L and A are 63. Light comes from the top left, so each head has
+a shaded right face, and the grip and the arms of the E are lit above and shaded below.
 
 ## Which file to use
 
@@ -49,7 +49,7 @@ on its dark tile.
 
 ## Rules
 
-- Keep clear space of one dumbbell head (a quarter of the height) on every side.
+- Keep clear space of one dumbbell head (about a third of the height) on every side.
 - Smallest sizes: symbol 16 px wide, compact 13 px high, wordmark 20 px high.
 - Do not pull the end plates off the H, straighten the lean or make L and A lime.
 - No outlines, glow or drop shadows.

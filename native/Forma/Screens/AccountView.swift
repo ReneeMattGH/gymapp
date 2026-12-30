@@ -36,7 +36,7 @@ struct AccountView: View {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 if model.pendingVerification == nil {
                     VStack(spacing: Spacing.sm) {
-                        BrandMark(size: 80)
+                        BrandMark(size: 84)
                         Text("Elha account.")
                             .font(FormaFont.displayFont(30, weight: .bold))
                             .foregroundStyle(palette.text)

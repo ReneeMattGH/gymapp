@@ -35,6 +35,6 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   await png(icon, 'branding/app-icons/elha-play-store-512.png', 512, 512, true);
   for (const s of [16, 32, 48, 180, 192]) await png(icon, `branding/app-icons/elha-web-${s}.png`, s, s, true);
   const mark = read('branding/exports/svg/elha-symbol-on-dark.svg');
-  for (const s of [1, 2, 3]) await png(mark, `native/Forma/Assets.xcassets/LaunchMark.imageset/launch-mark@${s}x.png`, 96 * s, 80 * s);
+  for (const s of [1, 2, 3]) await png(mark, `native/Forma/Assets.xcassets/LaunchMark.imageset/launch-mark@${s}x.png`, 104 * s, 65 * s);
   await browser.close();
 })();

@@ -166,7 +166,7 @@ fun AccountScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
-                        BrandMark(size = 80.dp)
+                        BrandMark(size = 84.dp)
                         Text("Elha account.", style = displayFont(30f, FontWeight.Bold), color = colors.text)
                         Text(
                             "Optional. An account connects Community and sync across devices. Your training profile stays on this device either way.",

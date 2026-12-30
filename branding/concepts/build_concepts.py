@@ -111,7 +111,7 @@ if __name__=='__main__':
 <div class="p s">{made['symbol']}<span class="a">{made['symbol']}</span><span class="b">{made['symbol']}</span></div></section>"""
     ex=here.parent/'exports/svg'; g=lambda k:(ex/f'elha-{k}.svg').read_text()
     icon=(here.parent/'app-icons/elha-icon.svg').read_text(); sym=g('symbol-mono-black')
-    rows+=f"""<section><div class="t"><h2>Iron</h2><p class="k">Selected</p><p>The H is a slim hex dumbbell with three clean faces. E and H carry the word.</p></div>
+    rows+=f"""<section><div class="t"><h2>Iron</h2><p class="k">Selected</p><p>The H is a hex dumbbell, and E and H carry the word. Says gym at a glance.</p></div>
 <div class="d w">{g('wordmark-on-dark')}</div><div class="i">{icon}</div><div class="p">{g('wordmark-mono-black')}</div>
 <div class="p s">{sym}<span class="a">{sym}</span><span class="b">{sym}</span></div></section>"""
     (here/'comparison-sheet.html').write_text(f"""<!doctype html><meta charset="utf-8"><style>

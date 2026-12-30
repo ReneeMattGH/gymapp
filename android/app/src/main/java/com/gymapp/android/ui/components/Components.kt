@@ -230,8 +230,8 @@ fun Wordmark(height: Dp = 28.dp) {
     )
 }
 
-private const val SYMBOL_RATIO = 120.47f / 100f
-private const val WORDMARK_RATIO = 294.77f / 100f
+private const val SYMBOL_RATIO = 159.52f / 100f
+private const val WORDMARK_RATIO = 344.96f / 100f
 
 // MARK: - Buttons
 

@@ -69,7 +69,7 @@ struct LaunchView: View {
 
     var body: some View {
         // Same symbol, size and position as the system launch screen, so nothing jumps.
-        BrandMark(size: colorScheme == .dark ? 96 : 88)
+        BrandMark(size: colorScheme == .dark ? 104 : 88)
             .scaleEffect(pulse ? 1.04 : 0.98)
             .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulse)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
