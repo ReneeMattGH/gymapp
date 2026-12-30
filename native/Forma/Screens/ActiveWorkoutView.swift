@@ -159,7 +159,7 @@ struct ActiveWorkoutView: View {
     private func header(_ workout: ActiveWorkout) -> some View {
         VStack(spacing: Spacing.md) {
             HStack(alignment: .center, spacing: Spacing.md) {
-                BrandMark(size: 24, color: palette.accentText)
+                BrandMark(size: 30)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(workout.title)
                         .font(FormaFont.displayFont(16, weight: .semibold))

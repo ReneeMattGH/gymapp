@@ -379,7 +379,7 @@ private fun LaunchScreen() {
     // Same symbol, size and position as the system launch screen, so nothing jumps.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(Modifier.scale(pulse).semantics { contentDescription = "Elha" }) {
-            BrandMark(size = 72.dp, color = colors.accentText)
+            BrandMark(size = if (colors.isDark) 104.dp else 88.dp)
         }
     }
 }

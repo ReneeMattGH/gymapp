@@ -4,29 +4,29 @@
 
 ## The idea
 
-The H is one continuous curve with its right stem lifted clear of it: the base you
-have built, and the next step above it. That is what training is, without drawing a
-dumbbell. The same shoulder shapes the L, and the A repeats the arch, so the four
-letters belong to each other.
+The H is a hex dumbbell: two heavy heads, a grip, and a lighter plate on each end.
+E and H are the big letters, in lime on black; L and A support them in white. The
+ten-degree lean gives it drive, and the cut corners come from real hex weights.
 
 ## Construction
 
-On a cap height of 100: stem 24, width 88, shoulder radius 34 outside and 10 inside,
-gap 7. The shoulder, its inner edge and the cut on the lifted stem share one centre.
-See `documentation/elha-symbol-construction.svg`.
+On a cap height of 100: heads 30 wide, end plates 15 by 46, grip 30 by 23, gaps 4,
+lean 10 degrees. L and A are 63 high. Light comes from the top left, so each head has
+a shaded right face, and the grip and the arms of the E are lit above and shaded below.
 
 ## Which file to use
 
 | Need | File |
 | --- | --- |
-| Default logo | `exports/svg/elha-wordmark-*` |
+| Main logo | `exports/svg/elha-wordmark-dark-background` |
+| Same, transparent | `exports/svg/elha-wordmark-on-dark` |
 | Avatar, favicon, tight spaces | `exports/svg/elha-symbol-*` |
-| Name beside a tile: website header, partner lists | `exports/svg/elha-horizontal-*` |
-| Under about 14 px high | `exports/svg/elha-compact-*` (same letters, wider spacing) |
+| Symbol and name side by side | `exports/svg/elha-horizontal-*` |
+| Under about 20 px high | `exports/svg/elha-compact-*` (same letters, wider spacing) |
 | One-colour print, merchandise | `*-mono-black`, `*-mono-white` |
 | Store listing | `app-icons/elha-icon-1024.png`, `app-icons/elha-play-store-512.png` |
 
-`on-dark` and `on-light` have transparent backgrounds. `dark-background` and
+`flat-on-dark` has no facets: use it under 24 px. `on-dark` and `on-light` have transparent backgrounds. `dark-background` and
 `light-background` include the ink or paper colour. PNG and PDF copies sit beside
 `svg/`.
 
@@ -36,19 +36,22 @@ Existing app tokens only.
 
 | Use | Dark | Light |
 | --- | --- | --- |
-| H | `#C7FA4F` | `#4F6E00` |
-| E, L, A | `#F3F6EE` | `#101408` |
+| E, H | `#C7FA4F` | `#4F6E00` |
+| Lit facet | `#D8FF76` | none, flat |
+| Shaded facet | `#AEEB3E` | none, flat |
+| L, A | `#F3F6EE` | `#101408` |
 | Background | `#070806` | `#F3F4EC` |
 
-Lime on paper is too faint to read, so light backgrounds use the deep lime.
+The facets are the two ends of the app's button gradient. Dark is the first choice.
+Lime on paper is too faint, so light backgrounds use the flat deep lime, or the symbol
+on its dark tile.
 
 ## Rules
 
-- Keep clear space of one stem (about a quarter of the height) on every side.
-- Smallest sizes: symbol 16 px, compact 9 px, wordmark 14 px high.
-- The H is always one colour. Do not colour the lifted stem separately: it then reads as "ELh".
-- Do not place the symbol directly beside the wordmark. The horizontal logo puts it in a tile to avoid "HELHA".
-- No outlines, glow, gradients, slant or stretching.
+- Keep clear space of one dumbbell head (about a third of the height) on every side.
+- Smallest sizes: symbol 16 px wide, compact 13 px high, wordmark 20 px high.
+- Do not pull the end plates off the H, straighten the lean or make L and A lime.
+- No outlines, glow or drop shadows.
 
 ## In the apps
 
@@ -56,9 +59,9 @@ Lime on paper is too faint to read, so light backgrounds use the deep lime.
 | --- | --- | --- |
 | App icon | `AppIcon.appiconset` (default, dark, tinted) | `ic_launcher` adaptive icon with a themed layer |
 | Launch screen | `LaunchMark` in `Info.plist` | `elha_splash`, Android 12 and later |
-| Shapes in code | `native/Shared/ElhaLogo.swift` | `elha_symbol`, `elha_wordmark_*` drawables |
+| Shapes in code | `native/Shared/ElhaLogo.swift` | `elha_symbol`, `elha_tile`, `elha_wordmark_*` drawables |
 | Notifications | App icon | `ic_stat_forma` |
-| Widgets | `ElhaWordmark(compact: true)` | `ic_widget_brand` |
+| Widgets | `WidgetWordmark` | `ic_widget_brand` |
 
 `app-icons/elha-icon-lime.svg` is an alternate tile, ink on lime. It is not used by the apps.
 
@@ -77,4 +80,4 @@ node branding/source/render.cjs
 The mark was drawn from scratch, but no trademark search has been done. Have the name
 and the symbol checked in your markets before printing or filing.
 
-The five explored directions are in `concepts/`.
+The earlier directions are in `concepts/`.

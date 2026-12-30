@@ -1,5 +1,6 @@
 package com.gymapp.android.ui.components
 
+import androidx.compose.foundation.Image
 import com.gymapp.android.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.painterResource
@@ -207,28 +208,30 @@ fun PageHeading(eyebrow: String? = null, title: String, subtitle: String? = null
 
 // MARK: - Brand
 
-/** The signature H on its own, for launch, sign-in and tight headers. */
+/** The dumbbell H on its own. In light mode it sits on its dark tile, like the app icon. */
 @Composable
-fun BrandMark(size: Dp = 28.dp, color: Color = FormaTheme.colors.accentText) {
-    Icon(
-        painterResource(R.drawable.elha_symbol),
+fun BrandMark(size: Dp = 28.dp) {
+    val dark = FormaTheme.colors.isDark
+    Image(
+        painterResource(if (dark) R.drawable.elha_symbol else R.drawable.elha_tile),
         contentDescription = null,
-        tint = color,
-        modifier = Modifier.size(size),
+        modifier = if (dark) Modifier.width(size).aspectRatio(SYMBOL_RATIO) else Modifier.size(size),
     )
 }
 
 /** The Elha wordmark. Its H is the symbol, so the two are never shown side by side. */
 @Composable
-fun Wordmark(height: Dp = 22.dp) {
-    val colors = FormaTheme.colors
-    Box(Modifier.height(height).aspectRatio(WORDMARK_RATIO).semantics { contentDescription = "Elha" }) {
-        Icon(painterResource(R.drawable.elha_wordmark_letters), null, Modifier.fillMaxSize(), colors.text)
-        Icon(painterResource(R.drawable.elha_wordmark_h), null, Modifier.fillMaxSize(), colors.accentText)
-    }
+fun Wordmark(height: Dp = 28.dp) {
+    val dark = FormaTheme.colors.isDark
+    Image(
+        painterResource(if (dark) R.drawable.elha_wordmark_dark else R.drawable.elha_wordmark_light),
+        contentDescription = "Elha",
+        modifier = Modifier.height(height).aspectRatio(WORDMARK_RATIO),
+    )
 }
 
-private const val WORDMARK_RATIO = 344f / 104f
+private const val SYMBOL_RATIO = 139.81f / 100f
+private const val WORDMARK_RATIO = 322.17f / 100f
 
 // MARK: - Buttons
 

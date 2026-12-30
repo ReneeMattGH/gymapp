@@ -171,7 +171,7 @@ fun ActiveWorkoutScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                BrandMark(size = 24.dp)
+                BrandMark(size = 30.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         workout.title,

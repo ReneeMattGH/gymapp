@@ -69,10 +69,21 @@ struct WidgetBrandMark: View {
     var color: Color
 
     var body: some View {
-        ElhaSymbol()
-            .fill(color)
-            .frame(width: size, height: size)
+        ElhaLogo(artwork: .symbol, accent: color)
+            .frame(width: size)
             .accessibilityHidden(true)
+    }
+}
+
+struct WidgetWordmark: View {
+    var height: CGFloat
+    var palette: WidgetPalette
+
+    var body: some View {
+        ElhaLogo(artwork: .compact, text: palette.text, accent: palette.accentText)
+            .frame(height: height)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Elha")
     }
 }
 

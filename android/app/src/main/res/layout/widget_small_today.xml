@@ -16,7 +16,7 @@
         <ImageView
             android:id="@+id/widget_brand_mark"
             android:layout_width="wrap_content"
-            android:layout_height="9dp"
+            android:layout_height="13dp"
             android:adjustViewBounds="true"
             android:scaleType="fitStart"
             android:src="@drawable/ic_widget_brand"

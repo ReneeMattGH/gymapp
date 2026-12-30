@@ -63,20 +63,20 @@ struct RootView: View {
 }
 
 struct LaunchView: View {
-    @Environment(\.formaPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulse = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         // Same symbol, size and position as the system launch screen, so nothing jumps.
-        BrandMark(size: 72, color: palette.accentText)
+        BrandMark(size: colorScheme == .dark ? 104 : 88)
             .scaleEffect(pulse ? 1.04 : 0.98)
             .animation(reduceMotion ? nil : .easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: pulse)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Elha")
-        .onAppear { pulse = true }
+            .onAppear { pulse = true }
     }
 }
 

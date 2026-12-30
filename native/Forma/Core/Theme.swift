@@ -203,28 +203,55 @@ enum Radius {
 
 // MARK: - Brand mark
 
-/// The signature H on its own, for launch, sign-in and tight headers.
+/// The dumbbell H on its own. In light mode it sits on its dark tile, like the app icon.
 /// Geometry is generated in `Shared/ElhaLogo.swift`.
 struct BrandMark: View {
     var size: CGFloat = 28
-    var color: Color
+    @Environment(\.formaPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ElhaSymbol()
-            .fill(color)
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
+        Group {
+            if colorScheme == .dark {
+                ElhaLogo(artwork: .symbol, accent: palette.accent, facets: BrandMetal.facets)
+                    .frame(width: size)
+            } else {
+                RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+                    .fill(BrandMetal.ink)
+                    .frame(width: size, height: size)
+                    .overlay {
+                        ElhaLogo(artwork: .symbol, accent: palette.accent, facets: BrandMetal.facets)
+                            .frame(width: size * 0.78)
+                    }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
 /// The Elha wordmark. Its H is the symbol, so the two are never shown side by side.
 struct Wordmark: View {
-    var height: CGFloat = 22
+    var height: CGFloat = 28
     @Environment(\.formaPalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ElhaWordmark(height: height, text: palette.text, accent: palette.accentText)
+        ElhaLogo(
+            artwork: .wordmark,
+            text: palette.text,
+            accent: palette.accentText,
+            facets: colorScheme == .dark ? BrandMetal.facets : nil
+        )
+        .frame(height: height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Elha")
     }
+}
+
+/// The app's gradient ends and ink, used as the logo's lit and shaded facets.
+private enum BrandMetal {
+    static let facets = (light: Color(hex: 0xD8FF76), shade: Color(hex: 0xAEEB3E))
+    static let ink = Color(hex: 0x070806)
 }
 
 // MARK: - Environment

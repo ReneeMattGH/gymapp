@@ -232,7 +232,7 @@ fun ProfileScreen(
                 onDelete = { confirmDelete = true },
             )
 
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Wordmark(height = 20.dp) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Wordmark(height = 28.dp) }
             Text(
                 "Elha ${BuildConfig.VERSION_NAME} · Local database",
                 style = bodyFont(10f),

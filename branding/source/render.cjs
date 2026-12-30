@@ -20,7 +20,7 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
     const svg = read(`branding/exports/svg/${f}`), [w, h] = box(svg), name = f.replace('.svg', '');
     const width = f.includes('symbol') ? 1024 : 2400;
     await png(svg, `branding/exports/png/${name}.png`, width, Math.round(width * h / w));
-    if (/mono-black|on-light|on-dark/.test(f)) {
+    if (/mono-black|on-light|dark/.test(f)) {
       await page.setContent(`<style>@page{size:${w}px ${h}px;margin:0}*{margin:0}svg{display:block;width:${w}px;height:${h}px}</style>${svg}`);
       await page.pdf({ path: path.join(b, `exports/pdf/${name}.pdf`), width: `${w}px`, height: `${h}px`, printBackground: true, pageRanges: '1' });
     }
@@ -35,6 +35,6 @@ const read = f => fs.readFileSync(path.join(root, f), 'utf8');
   await png(icon, 'branding/app-icons/elha-play-store-512.png', 512, 512, true);
   for (const s of [16, 32, 48, 180, 192]) await png(icon, `branding/app-icons/elha-web-${s}.png`, s, s, true);
   const mark = read('branding/exports/svg/elha-symbol-on-dark.svg');
-  for (const s of [1, 2, 3]) await png(`<div style="width:${72 * s}px;height:${72 * s}px">${mark}</div>`, `native/Forma/Assets.xcassets/LaunchMark.imageset/launch-mark@${s}x.png`, 72 * s, 72 * s);
+  for (const s of [1, 2, 3]) await png(mark, `native/Forma/Assets.xcassets/LaunchMark.imageset/launch-mark@${s}x.png`, 104 * s, 75 * s);
   await browser.close();
 })();

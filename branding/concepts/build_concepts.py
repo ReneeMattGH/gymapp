@@ -1,4 +1,4 @@
-"""Five explored directions. The final logo lives in branding/source/build.py; Lift was refined there."""
+"""Five drawn directions plus the final logo, which comes from branding/source/build.py."""
 import re,math
 def f(v): 
     s=f'{v:.3f}'.rstrip('0').rstrip('.'); return '0' if s in('-0','') else s
@@ -84,7 +84,7 @@ NOTES={
  'Step':('Strength','Each side stands higher than the last. The idea is good; the word loses its baseline.'),
  'Slash':('Motion','Fast and familiar. Too close to motorsport and esports marks.'),
  'Waist':('Monogram','The boldest symbol. Its E and A stop reading as letters.'),
- 'Lift':('Selected','A curve the right stem has been lifted from. A clear idea that stays an H.'),
+ 'Lift':('First pick','A curve the right stem has been lifted from. A clear idea that stays an H.'),
 }
 import pathlib
 here=pathlib.Path(__file__).resolve().parent
@@ -109,10 +109,15 @@ if __name__=='__main__':
         rows+=f"""<section><div class="t"><h2>{c}</h2><p class="k">{kind}</p><p>{note}</p></div>
 <div class="d">{made['on-elha-ink']}</div><div class="i">{made['icon']}</div><div class="p">{made['wordmark']}</div>
 <div class="p s">{made['symbol']}<span class="a">{made['symbol']}</span><span class="b">{made['symbol']}</span></div></section>"""
+    ex=here.parent/'exports/svg'; g=lambda k:(ex/f'elha-{k}.svg').read_text()
+    icon=(here.parent/'app-icons/elha-icon.svg').read_text(); sym=g('symbol-mono-black')
+    rows+=f"""<section><div class="t"><h2>Iron</h2><p class="k">Selected</p><p>The H is a hex dumbbell, and E and H carry the word. Says gym at a glance.</p></div>
+<div class="d w">{g('wordmark-on-dark')}</div><div class="i">{icon}</div><div class="p">{g('wordmark-mono-black')}</div>
+<div class="p s">{sym}<span class="a">{sym}</span><span class="b">{sym}</span></div></section>"""
     (here/'comparison-sheet.html').write_text(f"""<!doctype html><meta charset="utf-8"><style>
 *{{margin:0;box-sizing:border-box}}body{{background:{PAPER};color:#101408;font:15px/1.45 'Inter',sans-serif;width:1600px;padding:56px}}
 h1{{font-size:30px;margin-bottom:32px}}section{{display:grid;grid-template-columns:250px 440px 200px 360px 1fr;height:200px;margin-bottom:12px;background:#fff}}
 section>div{{display:grid;place-items:center;overflow:hidden}}.t{{align-content:center;justify-items:start!important;padding:0 24px}}h2{{font-size:22px}}.k{{color:#4F6E00;margin-bottom:8px}}
-.d{{background:{INK}}}.d svg{{height:170px;max-width:420px}}.i svg{{width:140px;border-radius:32px;display:block}}.p svg{{height:104px;max-width:300px}}
+.d{{background:{INK}}}.d svg{{height:170px;max-width:420px}}.d.w svg{{height:112px}}.i svg{{height:140px;width:140px;border-radius:32px;display:block}}.p svg{{height:104px;width:auto;max-width:300px}}.s>svg{{height:74px!important}}
 .s{{display:flex!important;gap:18px;align-items:center;justify-content:center}}.a svg{{height:36px}}.b svg{{height:20px}}</style>
-<h1>Elha: five directions for the H</h1>{rows}""")
+<h1>Elha: six directions for the H</h1>{rows}""")
