@@ -1,10 +1,5 @@
 package com.gymapp.android.ui.screens
 
-import com.gymapp.android.domain.ExerciseCatalog
-import com.gymapp.android.ui.components.GroupCard
-import com.gymapp.android.ui.components.BarRow
-import com.gymapp.android.ui.components.SegmentedControl
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -15,12 +10,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,31 +28,34 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.gymapp.android.core.FormaDate
 import com.gymapp.android.core.Formatters
 import com.gymapp.android.domain.CompletedSet
+import com.gymapp.android.domain.ExerciseCatalog
 import com.gymapp.android.domain.ProgressRecord
 import com.gymapp.android.domain.TrainingStats
 import com.gymapp.android.domain.UnitSystem
 import com.gymapp.android.domain.WorkoutSession
 import com.gymapp.android.store.FormaUiState
 import com.gymapp.android.store.FormaViewModel
+import com.gymapp.android.ui.components.BarItem
+import com.gymapp.android.ui.components.BarRow
 import com.gymapp.android.ui.components.CardStyle
+import com.gymapp.android.ui.components.ChartEmpty
+import com.gymapp.android.ui.components.ChartHeader
+import com.gymapp.android.ui.components.DashboardCard
+import com.gymapp.android.ui.components.DashboardSpec
+import com.gymapp.android.ui.components.DateStrip
 import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaCard
 import com.gymapp.android.ui.components.FormaDivider
@@ -64,25 +63,34 @@ import com.gymapp.android.ui.components.FormaEmptyState
 import com.gymapp.android.ui.components.FormaIcon
 import com.gymapp.android.ui.components.FormaTextEditor
 import com.gymapp.android.ui.components.FormaTextField
+import com.gymapp.android.ui.components.GroupCard
+import com.gymapp.android.ui.components.IconBadge
 import com.gymapp.android.ui.components.KeyValueRow
+import com.gymapp.android.ui.components.MetricCard
+import com.gymapp.android.ui.components.MetricTabs
 import com.gymapp.android.ui.components.NoticeBanner
 import com.gymapp.android.ui.components.Overline
 import com.gymapp.android.ui.components.PageHeading
 import com.gymapp.android.ui.components.PrimaryButton
+import com.gymapp.android.ui.components.RoundedBars
 import com.gymapp.android.ui.components.SectionHeader
+import com.gymapp.android.ui.components.SegmentedControl
 import com.gymapp.android.ui.components.SheetHeading
 import com.gymapp.android.ui.components.StatTile
 import com.gymapp.android.ui.components.SubScreenHeader
+import com.gymapp.android.ui.components.TrendLine
+import com.gymapp.android.ui.components.cardEntrance
 import com.gymapp.android.ui.components.formaClickable
+import com.gymapp.android.ui.components.tabBarClearance
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.ceil
 
 private enum class RangeOption(val label: String) {
     WEEK("1W"),
@@ -99,22 +107,60 @@ private enum class RangeOption(val label: String) {
 
     val subtitle: String
         get() = when (this) {
-            WEEK -> "Last seven days"
-            MONTH -> "Last four weeks"
-            THREE_MONTHS -> "Last thirteen weeks"
-            YEAR -> "Last twelve months"
+            WEEK -> "Seven days"
+            MONTH -> "Four weeks"
+            THREE_MONTHS -> "Thirteen weeks"
+            YEAR -> "Twelve months"
         }
 
     val days: Int
         get() = when (this) {
             WEEK -> 7
-            MONTH -> 30
-            THREE_MONTHS -> 90
+            MONTH -> 28
+            THREE_MONTHS -> 91
             YEAR -> 365
         }
 }
 
 private data class ChartBucket(val label: String, val value: Int)
+
+private enum class DayMetric(val label: String, val icon: String) {
+    TIME("Time", "timer"),
+    SETS("Sets", "square.stack.3d.up"),
+    VOLUME("Volume", "scalemass");
+
+    fun value(day: TrainingStats.DayActivity): Double = when (this) {
+        TIME -> day.seconds.toDouble()
+        SETS -> day.sets.toDouble()
+        VOLUME -> day.volumeKg
+    }
+
+    fun parts(value: Double, units: UnitSystem): Pair<String, String> = when (this) {
+        TIME -> Formatters.durationParts(value.toInt())
+        SETS -> "${value.toInt()}" to if (value.toInt() == 1) "set" else "sets"
+        VOLUME -> Formatters.volumeParts(value, units)
+    }
+}
+
+private enum class TrendMetric(val label: String, val title: String) {
+    VOLUME("Volume", "Training volume"),
+    REPS("Reps", "Reps per session"),
+    TIME("Time", "Session length");
+
+    fun value(session: WorkoutSession): Double = when (this) {
+        VOLUME -> TrainingStats.sessionVolume(session)
+        REPS -> TrainingStats.sessionReps(session).toDouble()
+        TIME -> session.durationSeconds.toDouble()
+    }
+
+    fun parts(value: Double, units: UnitSystem): Pair<String, String> = when (this) {
+        VOLUME -> Formatters.volumeParts(value, units)
+        REPS -> "${Math.round(value)}" to "reps"
+        TIME -> Formatters.durationParts(value.toInt())
+    }
+}
+
+private const val HISTORY_PREVIEW = 5
 
 @Composable
 fun ProgressScreen(
@@ -123,34 +169,27 @@ fun ProgressScreen(
     onOpenSession: (String) -> Unit,
 ) {
     val colors = FormaTheme.colors
-    var range by remember { mutableStateOf(RangeOption.MONTH) }
+    val today = LocalDate.now()
+    var date by rememberSaveable(today) { mutableStateOf(today) }
+    var range by rememberSaveable { mutableStateOf(RangeOption.MONTH) }
+    var dayMetric by rememberSaveable { mutableStateOf(DayMetric.TIME) }
     var showCheckIn by remember { mutableStateOf(false) }
+    var showAllHistory by rememberSaveable { mutableStateOf(false) }
 
-    val buckets = remember(range, state.sessions) {
-        when (range) {
-            RangeOption.WEEK -> TrainingStats.lastDaysCounts(state.sessions, 7)
-                .map { ChartBucket(it.label, it.value) }
-            RangeOption.MONTH -> TrainingStats.lastWeeksCounts(state.sessions, 4)
-                .map { ChartBucket(it.label, it.value) }
-            RangeOption.THREE_MONTHS -> TrainingStats.lastWeeksCounts(state.sessions, 13)
-                .map { ChartBucket(it.label, it.value) }
-            RangeOption.YEAR -> TrainingStats.lastMonthsCounts(state.sessions, 12)
-                .map { ChartBucket(it.label, it.value) }
-        }
+    val trained = remember(state.sessions) { TrainingStats.activeDayKeys(state.sessions) }
+    val days = remember(trained, today) {
+        // Reaches back to the first session, at least four weeks and at most a year.
+        val first = maxOf(minOf(trained.minOrNull() ?: today, today.minusDays(27)), today.minusDays(364))
+        generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
     }
-
-    val cutoff = System.currentTimeMillis() - range.days.toLong() * 24 * 60 * 60 * 1000
-    val sessionPoints = state.completedSessions
-        .filter { it.startedAt >= cutoff }
-        .sortedBy { it.startedAt }
-        .takeLast(40)
-    val weightRecords = state.progress
-        .filter { it.bodyweightKg != null }
-        .sortedBy { it.recordedAt }
-    val totalSeconds = state.completedSessions.sumOf { it.durationSeconds }
-    val timeTrainedText = when {
-        totalSeconds in 1..59 -> "<1 min"
-        else -> Formatters.minutesLabel(totalSeconds)
+    val week = remember(state.sessions, date) { TrainingStats.weekActivity(state.sessions, date) }
+    val day = week.first { it.date == date }
+    val weekTotal = TrainingStats.total(week)
+    val weekWord = if (week.any { it.date == today }) "this week" else "that week"
+    val until = FormaDate.epoch(date.plusDays(1))
+    val since = FormaDate.epoch(date.minusDays(range.days - 1L))
+    val sessionPoints = remember(state.sessions, since, until) {
+        state.completedSessions.filter { it.startedAt in since until until }.sortedBy { it.startedAt }.takeLast(40)
     }
 
     Column(
@@ -158,138 +197,113 @@ fun ProgressScreen(
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.xl)
-            .padding(top = Spacing.md, bottom = Spacing.xxxl),
+            .padding(top = Spacing.md, bottom = tabBarClearance()),
         verticalArrangement = Arrangement.spacedBy(Spacing.xl),
     ) {
-        PageHeading(
-            eyebrow = "Progress",
-            title = "The work adds up",
-            subtitle = "Charts use only sessions and sets you have actually logged.",
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                val sessionCount = state.completedSessions.size
-                StatTile(
-                    value = "$sessionCount",
-                    label = if (sessionCount == 1) "Session" else "Sessions",
-                    detail = "completed",
-                    modifier = Modifier.weight(1f),
-                )
-                val streak = TrainingStats.currentStreak(state.sessions)
-                StatTile(
-                    value = "$streak",
-                    label = "Streak",
-                    detail = if (streak == 1) "day" else "days",
-                    accent = true,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                val reps = state.completedSessions.sumOf { TrainingStats.sessionReps(it) }
-                StatTile(
-                    value = "$reps",
-                    label = if (reps == 1) "Rep" else "Reps",
-                    detail = "logged",
-                    modifier = Modifier.weight(1f),
-                )
-                StatTile(
-                    value = timeTrainedText,
-                    label = "Time",
-                    detail = "trained",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        SegmentedControl(
-            options = RangeOption.entries.map { it.label },
-            selectedIndex = range.ordinal,
-            onSelect = { range = RangeOption.entries[it] },
-        )
-
-        ChartCard(
-            title = range.title,
-            subtitle = range.subtitle,
-            empty = buckets.all { it.value == 0 },
-            emptyMessage = "Finish a session to start the chart.",
-        ) {
-            BarChart(buckets = buckets, modifier = Modifier.height(160.dp))
-        }
-
-        ChartCard(
-            title = "Reps per session",
-            subtitle = range.subtitle,
-            empty = sessionPoints.isEmpty(),
-            emptyMessage = "Your logged reps will appear here.",
-        ) {
-            LineChart(
-                values = sessionPoints.map { TrainingStats.sessionReps(it).toFloat() },
-                labels = sessionPoints.map { Formatters.shortDate(FormaDate.date(it.startedAt)) },
-                modifier = Modifier.height(150.dp),
-                showLabels = true,
+        Row(Modifier.padding(horizontal = Spacing.xl).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Progress",
+                style = displayFont(30f, FontWeight.Bold),
+                color = colors.text,
+                modifier = Modifier.weight(1f).semantics { heading() },
             )
-        }
-
-        MuscleBalance(state = state, since = cutoff, subtitle = range.subtitle)
-
-        PersonalRecords(state = state)
-
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            SectionHeader(title = "Check-ins", actionLabel = "Log check-in", onAction = { showCheckIn = true })
-            val latest = state.latestCheckIn
-            if (latest != null) {
-                FormaCard(style = CardStyle.RAISED) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(
-                                latest.bodyweightKg?.let { Formatters.bodyWeight(it, state.units) } ?: "No weight logged",
-                                style = displayFont(28f, FontWeight.Bold),
-                                color = colors.text,
-                            )
-                            Text(
-                                Formatters.longDate(FormaDate.date(latest.recordedAt)),
-                                style = bodyFont(11f),
-                                color = colors.textTertiary,
-                            )
-                        }
-                        weightChange(weightRecords, state.units)?.let { change ->
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(change, style = bodyFont(13f, FontWeight.SemiBold), color = colors.accentText)
-                                Text("since first", style = bodyFont(9.5f), color = colors.textTertiary)
-                            }
-                        }
-                    }
-                    latest.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
-                        Text(notes, style = bodyFont(12.5f), color = colors.textSecondary)
-                    }
-                }
-                if (weightRecords.size >= 2) {
-                    WeightChart(records = weightRecords, units = state.units)
-                }
+            if (date != today) {
+                Text(
+                    "Today",
+                    style = bodyFont(13f, FontWeight.SemiBold),
+                    color = colors.accentText,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.accentSoft)
+                        .formaClickable { date = today }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
             } else {
-                FormaEmptyState(
-                    icon = "scalemass",
-                    title = "No check-ins yet",
-                    message = "Log bodyweight and a short note whenever you want a reference point. This is optional.",
-                    actionTitle = "Log check-in",
-                    onAction = { showCheckIn = true },
+                Text(
+                    date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+                    style = bodyFont(13f, FontWeight.Medium),
+                    color = colors.textSecondary,
                 )
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-            SectionHeader(title = "Session history")
-            if (state.completedSessions.isEmpty()) {
-                FormaEmptyState(
-                    icon = "calendar",
-                    title = "Nothing logged",
-                    message = "Completed workouts appear here with the sets you actually recorded.",
+        DateStrip(days = days, selected = date, trained = trained, onSelect = { date = it })
+
+        Column(Modifier.padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(DashboardSpec.section)) {
+            Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+                Text(
+                    if (date == today) "Today" else Formatters.longDate(date),
+                    style = displayFont(18f, FontWeight.SemiBold),
+                    color = colors.text,
                 )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    state.completedSessions.forEach { session ->
-                        HistoryRow(session = session, onClick = { onOpenSession(session.id) })
+                Row(Modifier.cardEntrance(0), horizontalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+                    val time = Formatters.durationParts(day.seconds)
+                    MetricCard(
+                        "Duration", "timer", time.first, time.second,
+                        "${Formatters.joined(Formatters.durationParts(weekTotal.seconds))} $weekWord", Modifier.weight(1f),
+                    )
+                    val volume = Formatters.volumeParts(day.volumeKg, state.units)
+                    MetricCard(
+                        "Volume", "scalemass", volume.first, volume.second,
+                        "${Formatters.joined(Formatters.volumeParts(weekTotal.volumeKg, state.units))} $weekWord", Modifier.weight(1f),
+                    )
+                }
+                Box(Modifier.cardEntrance(1)) {
+                    WeekCard(
+                        week = week,
+                        total = weekTotal,
+                        selected = date,
+                        today = today,
+                        metric = dayMetric,
+                        units = state.units,
+                        hasHistory = trained.isNotEmpty(),
+                        onMetric = { dayMetric = it },
+                        onSelect = { date = it },
+                    )
+                }
+                TrainingStats.sessionsOnDay(state.sessions, date).forEach { session ->
+                    SessionRow(session.title, TrainingStats.sessionSubtitle(session)) { onOpenSession(session.id) }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+                Text(
+                    if (date == today) "Trends" else "Trends to ${Formatters.shortDate(date)}",
+                    style = displayFont(18f, FontWeight.SemiBold),
+                    color = colors.text,
+                )
+                SegmentedControl(
+                    options = RangeOption.entries.map { it.label },
+                    selectedIndex = range.ordinal,
+                    onSelect = { range = RangeOption.entries[it] },
+                )
+                TrendCard(sessions = sessionPoints, units = state.units, subtitle = range.subtitle)
+                // One week is already the chart above.
+                if (range != RangeOption.WEEK) SessionsCard(state = state, range = range, reference = date)
+                MuscleBalance(state = state, since = since, until = until, subtitle = range.subtitle)
+            }
+
+            PersonalRecords(state = state)
+
+            AllTime(state = state)
+
+            CheckIns(state = state, onLog = { showCheckIn = true })
+
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                val extra = state.completedSessions.size > HISTORY_PREVIEW
+                SectionHeader(
+                    title = "Session history",
+                    actionLabel = if (extra) (if (showAllHistory) "Show less" else "Show all") else null,
+                    onAction = { showAllHistory = !showAllHistory },
+                )
+                if (state.completedSessions.isEmpty()) {
+                    DashboardCard { ChartEmpty("Completed workouts appear here with the sets you recorded.") }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        val shown = if (showAllHistory) state.completedSessions else state.completedSessions.take(HISTORY_PREVIEW)
+                        shown.forEach { session ->
+                            HistoryRow(session = session, onClick = { onOpenSession(session.id) })
+                        }
                     }
                 }
             }
@@ -310,9 +324,216 @@ fun ProgressScreen(
     }
 }
 
+/** The week around the selected date. Picking a bar moves the date. */
 @Composable
-private fun MuscleBalance(state: FormaUiState, since: Long, subtitle: String) {
-    val rows = TrainingStats.muscleSets(state.sessions, state.exercises, since)
+private fun WeekCard(
+    week: List<TrainingStats.DayActivity>,
+    total: TrainingStats.DayActivity,
+    selected: LocalDate,
+    today: LocalDate,
+    metric: DayMetric,
+    units: UnitSystem,
+    hasHistory: Boolean,
+    onMetric: (DayMetric) -> Unit,
+    onSelect: (LocalDate) -> Unit,
+) {
+    val index = week.indexOfFirst { it.date == selected }
+    val parts = metric.parts(metric.value(week[index]), units)
+    DashboardCard {
+        ChartHeader(
+            icon = "chart.bar",
+            title = "Activity",
+            value = parts.first,
+            unit = parts.second,
+            caption = "${Formatters.shortDate(week.first().date)} – ${Formatters.shortDate(week.last().date)}",
+        )
+        if (!hasHistory) {
+            ChartEmpty("Finish a workout to start this chart.")
+        } else {
+            Spacer(Modifier.height(Spacing.lg))
+            RoundedBars(
+                items = weekBars(week, today) { metric.value(it) },
+                selectedIndex = index,
+                onSelect = { onSelect(week[it].date) },
+            )
+            Spacer(Modifier.height(Spacing.lg))
+            MetricTabs(
+                items = DayMetric.entries.map { it.label to Formatters.joined(it.parts(it.value(total), units)) },
+                selectedIndex = metric.ordinal,
+                onSelect = { onMetric(DayMetric.entries[it]) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrendCard(sessions: List<WorkoutSession>, units: UnitSystem, subtitle: String) {
+    val weighted = sessions.any { TrainingStats.sessionVolume(it) > 0 }
+    var picked by rememberSaveable { mutableStateOf<TrendMetric?>(null) }
+    // Bodyweight-only training has no volume, so lead with reps there.
+    val metric = picked ?: if (weighted || sessions.isEmpty()) TrendMetric.VOLUME else TrendMetric.REPS
+    val values = remember(sessions, metric) { sessions.map(metric::value) }
+    var index by remember(values) { mutableStateOf(values.lastIndex) }
+    val empty = values.isEmpty() || (metric == TrendMetric.VOLUME && !weighted)
+    val parts = metric.parts(values.getOrElse(index) { 0.0 }, units)
+    DashboardCard {
+        ChartHeader(
+            icon = "chart.line.uptrend.xyaxis",
+            title = metric.title,
+            value = if (empty) "–" else parts.first,
+            unit = if (empty) "" else parts.second,
+            caption = if (empty) subtitle else Formatters.shortDate(FormaDate.date(sessions[index].startedAt)),
+        )
+        if (values.isEmpty()) {
+            ChartEmpty("No sessions in this period.")
+        } else {
+            if (empty) {
+                ChartEmpty("Log a weight with your sets to see volume here.")
+            } else {
+                Spacer(Modifier.height(Spacing.md))
+                TrendLine(
+                    values = values,
+                    selectedIndex = index,
+                    description = "${metric.title}, ${values.size} sessions, latest ${Formatters.joined(metric.parts(values.last(), units))}",
+                    onSelect = { index = it },
+                )
+                if (values.size > 1) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(sessions.first(), sessions.last()).forEach {
+                            Text(
+                                Formatters.shortDate(FormaDate.date(it.startedAt)),
+                                style = bodyFont(11f, FontWeight.Medium),
+                                color = FormaTheme.colors.textSecondary,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.lg))
+            }
+            MetricTabs(
+                items = TrendMetric.entries.map { option ->
+                    "Avg ${option.label.lowercase()}" to if (option == TrendMetric.VOLUME && !weighted) "–"
+                    else Formatters.joined(option.parts(sessions.map(option::value).average(), units))
+                },
+                selectedIndex = metric.ordinal,
+                onSelect = { picked = TrendMetric.entries[it] },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionsCard(state: FormaUiState, range: RangeOption, reference: LocalDate) {
+    val buckets = remember(range, reference, state.sessions) {
+        if (range == RangeOption.YEAR) {
+            TrainingStats.lastMonthsCounts(state.sessions, 12, reference).map { ChartBucket(it.label, it.value) }
+        } else {
+            TrainingStats.lastWeeksCounts(state.sessions, if (range == RangeOption.MONTH) 4 else 13, reference)
+                .map { ChartBucket(it.label, it.value) }
+        }
+    }
+    var index by remember(buckets) { mutableStateOf(buckets.lastIndex) }
+    val count = buckets[index].value
+    val total = buckets.sumOf { it.value }
+    DashboardCard {
+        ChartHeader(
+            icon = "calendar",
+            title = range.title,
+            value = "$count",
+            unit = if (count == 1) "session" else "sessions",
+            caption = if (range == RangeOption.YEAR) buckets[index].label else "Week of ${buckets[index].label}",
+        )
+        if (total == 0) {
+            ChartEmpty("No sessions in this period.")
+        } else {
+            Spacer(Modifier.height(Spacing.lg))
+            RoundedBars(
+                items = buckets.map { BarItem(it.label, it.value.toDouble(), "${it.label}, ${it.value} sessions") },
+                selectedIndex = index,
+                onSelect = { index = it },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AllTime(state: FormaUiState) {
+    val sessions = state.completedSessions
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        SectionHeader(title = "All time")
+        GroupCard {
+            listOf(
+                "Workouts" to "${sessions.size}",
+                "Time trained" to Formatters.joined(Formatters.durationParts(sessions.sumOf { it.durationSeconds })),
+                "Reps logged" to String.format(Locale.US, "%,d", sessions.sumOf { TrainingStats.sessionReps(it) }),
+                "Current streak" to TrainingStats.currentStreak(state.sessions).let { "$it ${if (it == 1) "day" else "days"}" },
+            ).forEachIndexed { index, (label, value) ->
+                if (index > 0) FormaDivider()
+                Box(Modifier.padding(vertical = 13.dp)) { KeyValueRow(label, value) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckIns(state: FormaUiState, onLog: () -> Unit) {
+    val colors = FormaTheme.colors
+    val weightRecords = state.progress.filter { it.bodyweightKg != null }.sortedBy { it.recordedAt }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        SectionHeader(title = "Check-ins", actionLabel = "Log check-in", onAction = onLog)
+        val latest = state.latestCheckIn
+        if (latest == null) {
+            DashboardCard { ChartEmpty("Log bodyweight and a short note whenever you want a reference point. This is optional.") }
+            return@Column
+        }
+        DashboardCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        latest.bodyweightKg?.let { Formatters.bodyWeight(it, state.units) } ?: "No weight logged",
+                        style = displayFont(28f, FontWeight.Bold),
+                        color = colors.text,
+                    )
+                    Text(
+                        Formatters.longDate(FormaDate.date(latest.recordedAt)),
+                        style = bodyFont(11.5f),
+                        color = colors.textSecondary,
+                    )
+                }
+                weightChange(weightRecords, state.units)?.let { change ->
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(change, style = bodyFont(13f, FontWeight.SemiBold), color = colors.accentText)
+                        Text("since first", style = bodyFont(11f), color = colors.textSecondary)
+                    }
+                }
+            }
+            latest.notes?.takeIf { it.isNotEmpty() }?.let { notes ->
+                Text(notes, style = bodyFont(12.5f), color = colors.textSecondary, modifier = Modifier.padding(top = Spacing.sm))
+            }
+            if (weightRecords.size >= 2) {
+                val recent = weightRecords.takeLast(12)
+                var index by remember(recent) { mutableStateOf(recent.lastIndex) }
+                Spacer(Modifier.height(Spacing.lg))
+                TrendLine(
+                    values = recent.map { it.bodyweightKg ?: 0.0 },
+                    selectedIndex = index,
+                    description = "Bodyweight, ${recent.size} check-ins",
+                    includeZero = false,
+                    onSelect = { index = it },
+                )
+                Text(
+                    "${Formatters.shortDate(FormaDate.date(recent[index].recordedAt))}: ${Formatters.bodyWeight(recent[index].bodyweightKg, state.units)}",
+                    style = bodyFont(12f, FontWeight.Medium),
+                    color = colors.textSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MuscleBalance(state: FormaUiState, since: Long, until: Long, subtitle: String) {
+    val rows = TrainingStats.muscleSets(state.sessions, state.exercises, since, until)
     ChartCard(
         title = "Muscle balance",
         subtitle = subtitle,
@@ -337,11 +558,7 @@ private fun PersonalRecords(state: FormaUiState) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
         SectionHeader(title = "Personal records")
         if (records.isEmpty()) {
-            FormaEmptyState(
-                icon = "scalemass",
-                title = "No records yet",
-                message = "Log a weight with your sets and your heaviest lifts appear here.",
-            )
+            DashboardCard { ChartEmpty("Log a weight with your sets and your heaviest lifts appear here.") }
         } else {
             GroupCard {
                 records.forEachIndexed { index, record ->
@@ -404,198 +621,17 @@ private fun ChartCard(
     content: @Composable () -> Unit,
 ) {
     val colors = FormaTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.lg))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(title, style = displayFont(17f, FontWeight.SemiBold), color = colors.text)
-            Spacer(Modifier.weight(1f))
-            Text(subtitle, style = bodyFont(11.5f, FontWeight.Medium), color = colors.textSecondary)
+    DashboardCard {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBadge("figure.strengthtraining.traditional")
+            Text(title, style = displayFont(16f, FontWeight.SemiBold), color = colors.text, modifier = Modifier.weight(1f))
+            Text(subtitle, style = bodyFont(12.5f), color = colors.textSecondary)
         }
         if (empty) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .height(120.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                FormaIcon("chart.bar", size = 20.dp, tint = colors.textSecondary)
-                Spacer(Modifier.height(6.dp))
-                Text(emptyMessage, style = bodyFont(11.5f), color = colors.textSecondary)
-            }
+            ChartEmpty(emptyMessage)
         } else {
-            content()
+            Column(Modifier.padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) { content() }
         }
-    }
-}
-
-@Composable
-private fun BarChart(buckets: List<ChartBucket>, modifier: Modifier = Modifier) {
-    val colors = FormaTheme.colors
-    val maxValue = maxOf(1, buckets.maxOfOrNull { it.value } ?: 1)
-    Column(modifier.fillMaxWidth()) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
-            val gridCount = 3
-            repeat(gridCount + 1) { index ->
-                val y = size.height * index / gridCount
-                drawLine(
-                    color = colors.border,
-                    start = Offset(0f, y),
-                    end = Offset(size.width, y),
-                    strokeWidth = 1f,
-                )
-            }
-            if (buckets.isEmpty()) return@Canvas
-            val slot = size.width / buckets.size
-            val barWidth = (slot * 0.52f).coerceAtLeast(2f)
-            buckets.forEachIndexed { index, bucket ->
-                val fraction = bucket.value.toFloat() / maxValue
-                val barHeight = size.height * fraction * 0.92f
-                val left = slot * index + (slot - barWidth) / 2f
-                if (barHeight > 0.5f) {
-                    drawRoundRect(
-                        brush = Brush.verticalGradient(
-                            listOf(colors.accentText, colors.accentText.copy(alpha = 0.6f)),
-                        ),
-                        topLeft = Offset(left, size.height - barHeight),
-                        size = androidx.compose.ui.geometry.Size(barWidth, barHeight),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val step = ceil(buckets.size / 6.0).toInt().coerceAtLeast(1)
-            buckets.forEachIndexed { index, bucket ->
-                if (index % step == 0 || index == buckets.lastIndex) {
-                    Text(
-                        bucket.label,
-                        style = bodyFont(9f),
-                        color = colors.textTertiary,
-                        textAlign = TextAlign.Center,
-                    )
-                } else {
-                    Spacer(Modifier.width(1.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LineChart(
-    values: List<Float>,
-    labels: List<String>,
-    modifier: Modifier = Modifier,
-    showLabels: Boolean,
-) {
-    val colors = FormaTheme.colors
-    if (values.isEmpty()) return
-    val maxValue = maxOf(1f, values.max())
-    Column(modifier.fillMaxWidth()) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f),
-        ) {
-            val gridCount = 3
-            repeat(gridCount + 1) { index ->
-                val y = size.height * index / gridCount
-                drawLine(colors.border, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-            }
-            val denominator = maxOf(1, values.size - 1)
-            val points = values.mapIndexed { index, value ->
-                Offset(
-                    x = if (values.size == 1) size.width / 2f else size.width * index / denominator,
-                    y = size.height * (1f - (value / maxValue) * 0.92f),
-                )
-            }
-            if (points.size > 1) {
-                val area = Path().apply {
-                    moveTo(points.first().x, size.height)
-                    points.forEach { lineTo(it.x, it.y) }
-                    lineTo(points.last().x, size.height)
-                    close()
-                }
-                drawPath(
-                    area,
-                    brush = Brush.verticalGradient(
-                        listOf(colors.accentText.copy(alpha = 0.22f), colors.accentText.copy(alpha = 0.02f)),
-                    ),
-                )
-                val line = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                drawPath(line, colors.accentText, style = Stroke(width = 2.dp.toPx()))
-            }
-            points.forEach { point ->
-                drawCircle(colors.accentText, radius = 3.dp.toPx(), center = point)
-            }
-        }
-        if (showLabels && labels.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            if (labels.size == 1) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    Text(labels.first(), style = bodyFont(9f), color = colors.textTertiary)
-                }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(labels.first(), style = bodyFont(9f), color = colors.textTertiary)
-                    if (labels.size > 2) {
-                        Text(labels[labels.size / 2], style = bodyFont(9f), color = colors.textTertiary)
-                    }
-                    Text(labels.last(), style = bodyFont(9f), color = colors.textTertiary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeightChart(records: List<ProgressRecord>, units: UnitSystem) {
-    val colors = FormaTheme.colors
-    val recent = records.takeLast(12)
-    val values = recent.map { record ->
-        val kg = record.bodyweightKg ?: 0.0
-        (if (units == UnitSystem.KG) kg else kg * 2.2046226218).toFloat()
-    }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.lg))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            Text("Bodyweight", style = displayFont(16f, FontWeight.SemiBold), color = colors.text)
-            Spacer(Modifier.weight(1f))
-            Text(
-                units.abbreviation.uppercase(),
-                style = bodyFont(9.5f, FontWeight.SemiBold).copy(letterSpacing = 1.sp),
-                color = colors.textTertiary,
-            )
-        }
-        LineChart(
-            values = values,
-            labels = recent.map { Formatters.shortDate(FormaDate.date(it.recordedAt)) },
-            modifier = Modifier.height(130.dp),
-            showLabels = true,
-        )
     }
 }
 

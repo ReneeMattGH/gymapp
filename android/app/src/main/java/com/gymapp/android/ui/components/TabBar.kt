@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,13 +48,15 @@ fun FormaTabBar(items: List<TabItem>, selected: String, onSelect: (String) -> Un
     BoxWithConstraints(
         Modifier
             .fillMaxWidth()
+            // Content scrolls behind the bar, so fade it out towards the screen edge.
+            .background(Brush.verticalGradient(listOf(colors.backgroundAlt.copy(alpha = 0f), colors.backgroundAlt)))
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .shadow(12.dp, CircleShape)
             .clip(CircleShape)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.borderStrong, CircleShape)
-            .height(68.dp)
+            .height(DashboardSpec.tabBarHeight)
             .padding(6.dp),
     ) {
         val slot = maxWidth / items.size
@@ -64,14 +67,13 @@ fun FormaTabBar(items: List<TabItem>, selected: String, onSelect: (String) -> Un
                 .width(slot)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(colors.accentSoft)
-                .border(1.dp, colors.accentBorder, CircleShape),
+                .background(colors.accent),
         )
         Row(Modifier.fillMaxWidth().fillMaxHeight().selectableGroup()) {
             items.forEachIndexed { i, item ->
                 val active = i == index
                 val tint by animateColorAsState(
-                    if (active) colors.accentText else colors.textSecondary,
+                    if (active) colors.accentInk else colors.textSecondary,
                     tween(200),
                     label = "tabTint",
                 )
@@ -97,6 +99,8 @@ fun FormaTabBar(items: List<TabItem>, selected: String, onSelect: (String) -> Un
                         color = tint,
                         maxLines = 1,
                         softWrap = false,
+                        autoSize = shrink(10f),
+                        modifier = Modifier.padding(horizontal = 2.dp),
                     )
                 }
             }

@@ -95,6 +95,7 @@ import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TagLabel
 import com.gymapp.android.ui.components.formatDeviceTime
 import com.gymapp.android.ui.components.formaClickable
+import com.gymapp.android.ui.components.tabBarClearance
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
@@ -151,7 +152,7 @@ fun ProfileScreen(
                 .statusBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.xl)
-                .padding(top = Spacing.md, bottom = Spacing.xxxl),
+                .padding(top = Spacing.md, bottom = tabBarClearance()),
             verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
             profileHeader(

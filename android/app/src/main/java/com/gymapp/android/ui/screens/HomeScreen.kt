@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,41 +27,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import java.util.Locale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.gymapp.android.core.Formatters
-import com.gymapp.android.core.FormaDate
-import com.gymapp.android.domain.ExerciseCatalog
 import com.gymapp.android.domain.TrainingStats
+import com.gymapp.android.domain.UnitSystem
 import com.gymapp.android.domain.WorkoutDay
 import com.gymapp.android.store.FormaUiState
 import com.gymapp.android.store.FormaViewModel
+import com.gymapp.android.ui.components.BarItem
+import com.gymapp.android.ui.components.ChartEmpty
+import com.gymapp.android.ui.components.ChartHeader
+import com.gymapp.android.ui.components.DashboardCard
+import com.gymapp.android.ui.components.DashboardSpec
 import com.gymapp.android.ui.components.ErrorBanner
-import com.gymapp.android.ui.components.FormaCard
-import com.gymapp.android.ui.components.FormaDivider
-import com.gymapp.android.ui.components.FormaEmptyState
 import com.gymapp.android.ui.components.FormaIcon
-import com.gymapp.android.ui.components.NoticeBanner
-import com.gymapp.android.ui.components.Overline
-import com.gymapp.android.ui.components.PrimaryButton
+import com.gymapp.android.ui.components.GoalCard
+import com.gymapp.android.ui.components.IconButton
+import com.gymapp.android.ui.components.MetricCard
 import com.gymapp.android.ui.components.ProfileAvatar
-import com.gymapp.android.ui.components.ProgressRing
-import com.gymapp.android.ui.components.SecondaryButton
+import com.gymapp.android.ui.components.RoundedBars
 import com.gymapp.android.ui.components.SectionHeader
-import com.gymapp.android.ui.components.TagLabel
+import com.gymapp.android.ui.components.cardEntrance
 import com.gymapp.android.ui.components.formaClickable
+import com.gymapp.android.ui.components.tabBarClearance
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
 import com.gymapp.android.ui.theme.bodyFont
 import com.gymapp.android.ui.theme.displayFont
 import java.time.LocalDate
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -76,13 +74,18 @@ fun HomeScreen(
     onOpenLibrary: () -> Unit,
     onOpenRecovery: () -> Unit,
     onOpenSession: (String) -> Unit,
+    onOpenDay: (String) -> Unit,
+    onOpenNotifications: () -> Unit,
 ) {
     val colors = FormaTheme.colors
     var startError by remember { mutableStateOf<String?>(null) }
 
-    val firstName = state.profile?.name?.trim()?.split(" ")?.firstOrNull()?.takeIf { it.isNotEmpty() } ?: "there"
+    val today = LocalDate.now()
+    var selected by remember(today) { mutableStateOf(today) }
+    val week = remember(state.sessions, today) { TrainingStats.weekActivity(state.sessions, today) }
     val weekCount = TrainingStats.currentWeekCount(state.sessions)
     val weeklyTarget = maxOf(1, state.plan?.daysPerWeek ?: state.preferences?.workoutDays?.size ?: 3)
+    val trainedToday = TrainingStats.sessionsOnDay(state.sessions, today).isNotEmpty()
 
     fun start(day: WorkoutDay) {
         startError = null
@@ -98,7 +101,7 @@ fun HomeScreen(
             startError = "There is no workout planned for today."
             return@LaunchedEffect
         }
-        if (TrainingStats.sessionsOnDay(state.sessions, LocalDate.now()).isNotEmpty()) {
+        if (trainedToday) {
             startError = "Today's session is already complete."
             return@LaunchedEffect
         }
@@ -111,35 +114,67 @@ fun HomeScreen(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Spacing.xl)
-            .padding(top = Spacing.md, bottom = Spacing.xxxl),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
+            .padding(top = Spacing.md, bottom = tabBarClearance()),
+        verticalArrangement = Arrangement.spacedBy(DashboardSpec.section),
     ) {
         HomeHeader(
-            firstName = firstName,
-            profileName = state.profile?.name.orEmpty(),
+            message = when {
+                trainedToday -> "Nice work today!"
+                state.todayDay?.isRestDay == true -> "Recover well today!"
+                else -> "Keep moving today!"
+            },
+            name = state.profile?.name.orEmpty(),
             photoPath = state.profile?.photoPath,
+            onOpenNotifications = onOpenNotifications,
             onOpenProfile = onOpenProfile,
         )
 
         startError?.let { ErrorBanner(message = it) }
 
-        TodaySection(
-            state = state,
-            onStart = ::start,
-            onOpenWorkouts = onOpenWorkouts,
-            onOpenRecovery = onOpenRecovery,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+            val left = weeklyTarget - weekCount
+            GoalCard(
+                title = "Weekly goal",
+                detail = if (left <= 0) "Target hit. Anything else is a bonus." else "$left ${if (left == 1) "workout" else "workouts"} to go",
+                done = weekCount,
+                target = weeklyTarget,
+                streak = TrainingStats.currentStreak(state.sessions),
+                modifier = Modifier.cardEntrance(0),
+                onClick = onOpenProgress,
+            )
+            Box(Modifier.cardEntrance(1)) {
+                TodayCard(
+                    state = state,
+                    trainedToday = trainedToday,
+                    onStart = ::start,
+                    onOpenDay = onOpenDay,
+                    onOpenWorkouts = onOpenWorkouts,
+                    onOpenRecovery = onOpenRecovery,
+                )
+            }
+        }
 
-        WeekCard(state = state, weekCount = weekCount, weeklyTarget = weeklyTarget)
+        Column(Modifier.cardEntrance(2), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            SectionHeader(title = "Recent Reports")
+            WeekReport(
+                week = week,
+                selected = selected,
+                today = today,
+                hasHistory = state.completedSessions.isNotEmpty(),
+                onSelect = { selected = it },
+                onOpenProgress = onOpenProgress,
+            )
+        }
+
+        Column(Modifier.cardEntrance(3), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            DailyHeader(selected = selected, today = today)
+            DailyMetrics(day = week.first { it.date == selected }, week = TrainingStats.total(week), units = state.units)
+        }
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SectionHeader(title = "Recent sessions", actionLabel = "See all", onAction = onOpenProgress)
             if (state.completedSessions.isEmpty()) {
-                FormaEmptyState(
-                    icon = "calendar.badge.clock",
-                    title = "No sessions yet",
-                    message = "Finish your first workout and it will appear here with the sets you actually logged.",
-                )
+                DashboardCard { ChartEmpty("Finish your first workout and it will appear here with the sets you logged.") }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     state.completedSessions.take(3).forEach { session ->
@@ -153,7 +188,7 @@ fun HomeScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SectionHeader(title = "Shortcuts")
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
                 QuickAction(
                     icon = "figure.strengthtraining.traditional",
                     title = "Exercise library",
@@ -175,13 +210,18 @@ fun HomeScreen(
             "Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.",
             style = bodyFont(10.5f),
             color = colors.textTertiary,
-            modifier = Modifier.padding(top = Spacing.sm),
         )
     }
 }
 
 @Composable
-private fun HomeHeader(firstName: String, profileName: String, photoPath: String?, onOpenProfile: () -> Unit) {
+private fun HomeHeader(
+    message: String,
+    name: String,
+    photoPath: String?,
+    onOpenNotifications: () -> Unit,
+    onOpenProfile: () -> Unit,
+) {
     val colors = FormaTheme.colors
     val context = androidx.compose.ui.platform.LocalContext.current
     val photo by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(initialValue = null, photoPath) {
@@ -189,277 +229,208 @@ private fun HomeHeader(firstName: String, profileName: String, photoPath: String
             com.gymapp.android.core.ProfilePhotoStore.load(context, photoPath)
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val firstName = name.trim().split(" ").firstOrNull()?.takeIf { it.isNotEmpty() } ?: "there"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(message, style = bodyFont(14f, FontWeight.Medium), color = colors.textSecondary)
             Text(
-                Formatters.longDate(LocalDate.now()).uppercase(),
-                style = bodyFont(11f, FontWeight.SemiBold).copy(letterSpacing = 1.5.sp),
-                color = colors.accentText,
-            )
-            Text(
-                "${Formatters.greeting()}, $firstName.",
-                style = displayFont(30f, FontWeight.Bold),
+                "Hi, $firstName",
+                style = displayFont(32f, FontWeight.Bold),
                 color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
             )
+        }
+        Box(Modifier.semantics { contentDescription = "Community notifications" }) {
+            IconButton(icon = "bell", label = "Community notifications", onClick = onOpenNotifications)
         }
         Box(
             Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .formaClickable(onClick = onOpenProfile),
+                .formaClickable(onClick = onOpenProfile)
+                .semantics { contentDescription = "Open your profile" },
             contentAlignment = Alignment.Center,
         ) {
-            ProfileAvatar(name = profileName, size = 38.dp, photo = photo)
+            ProfileAvatar(name = name, size = 44.dp, photo = photo)
         }
     }
 }
 
+// MARK: - Today
+
+/** One compact row for today, so starting a workout stays on the first screen. */
 @Composable
-private fun TodaySection(
+private fun TodayCard(
     state: FormaUiState,
+    trainedToday: Boolean,
     onStart: (WorkoutDay) -> Unit,
+    onOpenDay: (String) -> Unit,
     onOpenWorkouts: () -> Unit,
     onOpenRecovery: () -> Unit,
 ) {
-    val colors = FormaTheme.colors
     val day = state.todayDay
     when {
-        day == null -> FormaCard {
-            Overline("Get started")
-            Text("No plan yet", style = displayFont(22f, FontWeight.Bold), color = colors.text)
-            Text(
-                "Build a plan in Workouts, then today's session will show up here.",
-                style = bodyFont(13f),
-                color = colors.textSecondary,
-            )
-            SecondaryButton(title = "Open Workouts", icon = "dumbbell", onClick = onOpenWorkouts)
-        }
-
-        day.isRestDay -> RestCard(
-            day = day,
-            state = state,
-            onOpenWorkouts = onOpenWorkouts,
-            onOpenRecovery = onOpenRecovery,
+        day == null -> TodayRow(
+            overline = "Get started",
+            title = "No plan yet",
+            detail = "Build a plan and today's session shows up here.",
+            icon = "plus",
+            action = "Open Workouts",
+            filled = true,
+            onOpen = onOpenWorkouts,
+            onAction = onOpenWorkouts,
         )
 
-        else -> WorkoutCard(day = day, state = state, onStart = { onStart(day) })
-    }
-}
+        day.isRestDay -> TodayRow(
+            overline = "Rest day",
+            title = "Recovery",
+            detail = listOfNotNull(
+                day.restNote ?: "Recovery is part of the programme. Keep today easy.",
+                state.nextDay?.let { "Next: ${it.title}." },
+            ).joinToString(" "),
+            icon = "leaf",
+            action = "Open recovery",
+            filled = false,
+            onOpen = onOpenRecovery,
+            onAction = onOpenRecovery,
+        )
 
-@Composable
-private fun WorkoutCard(day: WorkoutDay, state: FormaUiState, onStart: () -> Unit) {
-    val colors = FormaTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.xl))
-            .background(colors.surface)
-            .background(colors.accentSoft)
-            .border(1.dp, colors.accentBorder, RoundedCornerShape(Radius.xl))
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Overline(if (state.activeWorkout != null) "In progress" else "Today's session")
-            Spacer(Modifier.weight(1f))
-            state.plan?.let { TagLabel(it.source.label) }
-        }
-        Text(day.title, style = displayFont(32f, FontWeight.Bold), color = colors.text)
-        if (day.focus.isNotEmpty()) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                day.focus.forEach { muscle ->
-                    Text(
-                        muscle.label,
-                        style = bodyFont(11f, FontWeight.Medium),
-                        color = colors.textSecondary,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(colors.surfaceRaised)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            TodayStat("${day.exercises.size}", "exercises", Modifier.weight(1f))
-            TodayStat("${day.exercises.sumOf { it.sets }}", "sets", Modifier.weight(1f))
-            TodayStat("${day.estimatedMinutes}", "minutes", Modifier.weight(1f))
-        }
-        FormaDivider()
-        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            day.exercises.take(3).forEach { item ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        state.exercises.firstOrNull { it.id == item.exerciseId }?.name
-                            ?: ExerciseCatalog.name(item.exerciseId),
-                        style = bodyFont(13f, FontWeight.Medium),
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text("${item.sets} × ${item.repsMin}–${item.repsMax}", style = bodyFont(12f), color = colors.textSecondary)
-                }
-            }
-            if (day.exercises.size > 3) {
-                Text("+${day.exercises.size - 3} more", style = bodyFont(12f), color = colors.textSecondary)
-            }
-        }
-        PrimaryButton(
-            title = if (state.activeWorkout != null) "Resume workout" else "Start workout",
+        else -> TodayRow(
+            overline = when {
+                state.activeWorkout != null -> "In progress"
+                trainedToday -> "Done today"
+                else -> "Today's workout"
+            },
+            title = day.title,
+            detail = "${day.exercises.size} exercises · ${day.exercises.sumOf { it.sets }} sets · ${day.estimatedMinutes} min",
             icon = "play.fill",
-            onClick = onStart,
+            action = if (state.activeWorkout != null) "Resume workout" else "Start workout",
+            filled = state.activeWorkout != null || !trainedToday,
+            onOpen = { onOpenDay(day.id) },
+            onAction = { onStart(day) },
         )
     }
 }
 
 @Composable
-private fun RestCard(
-    day: WorkoutDay,
-    state: FormaUiState,
-    onOpenWorkouts: () -> Unit,
-    onOpenRecovery: () -> Unit,
+private fun TodayRow(
+    overline: String,
+    title: String,
+    detail: String,
+    icon: String,
+    action: String,
+    filled: Boolean,
+    onOpen: () -> Unit,
+    onAction: () -> Unit,
 ) {
     val colors = FormaTheme.colors
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.xl))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.xl))
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Overline("Recovery")
+    DashboardCard(onClick = onOpen) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(overline, style = bodyFont(12f, FontWeight.SemiBold), color = colors.accentText)
+                Text(title, style = displayFont(20f, FontWeight.Bold), color = colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = bodyFont(12.5f), color = colors.textSecondary)
+            }
             Box(
-                Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(colors.accentSoft),
+                Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(if (filled) colors.accent else colors.accentSoft)
+                    .formaClickable(onClick = onAction)
+                    .semantics { contentDescription = action },
                 contentAlignment = Alignment.Center,
             ) {
-                FormaIcon("moon.stars", size = 19.dp, tint = colors.accentText)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Rest day", style = displayFont(22f, FontWeight.Bold), color = colors.text)
-                Text(
-                    day.restNote ?: "Recovery is part of the programme. Keep today easy.",
-                    style = bodyFont(12.5f),
-                    color = colors.textSecondary,
-                )
+                FormaIcon(icon, size = 24.dp, tint = if (filled) colors.accentInk else colors.accentText)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            Text(
-                "Open recovery",
-                style = bodyFont(13f, FontWeight.SemiBold),
-                color = colors.accentInk,
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(Radius.md))
-                    .background(colors.accent)
-                    .formaClickable(onClick = onOpenRecovery)
-                    .padding(vertical = 13.dp),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    }
+}
+
+// MARK: - Reports
+
+@Composable
+private fun WeekReport(
+    week: List<TrainingStats.DayActivity>,
+    selected: LocalDate,
+    today: LocalDate,
+    hasHistory: Boolean,
+    onSelect: (LocalDate) -> Unit,
+    onOpenProgress: () -> Unit,
+) {
+    val total = TrainingStats.total(week)
+    val time = Formatters.durationParts(total.seconds)
+    DashboardCard {
+        ChartHeader(
+            icon = "chart.bar",
+            title = "Activity",
+            value = time.first,
+            unit = time.second,
+            caption = "${total.workouts} ${if (total.workouts == 1) "workout" else "workouts"} this week",
+            actionLabel = "Open Progress",
+            onAction = onOpenProgress,
+        )
+        if (!hasHistory) {
+            ChartEmpty("Your training minutes fill this chart after your first workout.")
+        } else {
+            Spacer(Modifier.height(Spacing.lg))
+            RoundedBars(
+                items = weekBars(week, today) { it.seconds.toDouble() },
+                selectedIndex = week.indexOfFirst { it.date == selected },
+                onSelect = { onSelect(week[it].date) },
             )
-            state.nextDay?.let { next ->
-                Text(
-                    "Next: ${next.title}",
-                    style = bodyFont(13f, FontWeight.Medium),
-                    color = colors.text,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(Radius.md))
-                        .background(colors.surfaceRaised)
-                        .formaClickable(onClick = onOpenWorkouts)
-                        .padding(vertical = 13.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
 
+/** A week of days as bars. Days that have not happened yet cannot be picked. */
+internal fun weekBars(
+    week: List<TrainingStats.DayActivity>,
+    today: LocalDate,
+    value: (TrainingStats.DayActivity) -> Double,
+): List<BarItem> = week.map { day ->
+    val name = day.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
+    BarItem(
+        label = day.date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, Locale.getDefault()),
+        value = value(day),
+        description = if (day.workouts == 0) "$name, no session" else "$name, ${Formatters.minutesLabel(day.seconds)}, ${day.sets} sets",
+        enabled = !day.date.isAfter(today),
+    )
+}
+
 @Composable
-private fun TodayStat(value: String, label: String, modifier: Modifier = Modifier) {
+private fun DailyHeader(selected: LocalDate, today: LocalDate) {
     val colors = FormaTheme.colors
-    Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value, style = displayFont(26f, FontWeight.Bold), color = colors.text)
-        Text(label, style = bodyFont(11f), color = colors.textSecondary)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { SectionHeader(title = "Daily Activity") }
+        Text(
+            if (selected == today) "Today" else Formatters.longDate(selected),
+            style = bodyFont(13f, FontWeight.Medium),
+            color = colors.textSecondary,
+        )
     }
 }
 
 @Composable
-private fun WeekCard(state: FormaUiState, weekCount: Int, weeklyTarget: Int) {
-    val colors = FormaTheme.colors
-    FormaCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.lg), verticalAlignment = Alignment.CenterVertically) {
-            ProgressRing(
-                progress = weekCount.toDouble() / weeklyTarget.toDouble(),
-                size = 104.dp,
-                lineWidth = 11.dp,
-                label = "$weekCount/$weeklyTarget",
-                caption = "this week",
+private fun DailyMetrics(day: TrainingStats.DayActivity, week: TrainingStats.DayActivity, units: UnitSystem) {
+    val time = Formatters.durationParts(day.seconds)
+    val volume = Formatters.volumeParts(day.volumeKg, units)
+    Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+            MetricCard("Workouts", "dumbbell", "${day.workouts}", "", "${week.workouts} this week", Modifier.weight(1f))
+            MetricCard(
+                "Duration", "timer", time.first, time.second,
+                "${Formatters.joined(Formatters.durationParts(week.seconds))} this week", Modifier.weight(1f),
             )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Weekly rhythm", style = displayFont(18f, FontWeight.SemiBold), color = colors.text)
-                Text(
-                    if (weekCount >= weeklyTarget) {
-                        "Target hit — anything else is a bonus."
-                    } else {
-                        "${weeklyTarget - weekCount} session${if (weeklyTarget - weekCount == 1) "" else "s"} to go."
-                    },
-                    style = bodyFont(12.5f),
-                    color = colors.textSecondary,
-                )
-            }
         }
-        Row(Modifier.fillMaxWidth()) {
-            TrainingStats.lastDaysCounts(state.sessions, 7).forEach { day ->
-                val trained = day.value > 0
-                val name = day.start.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault())
-                Column(
-                    Modifier.weight(1f).clearAndSetSemantics {
-                        contentDescription = "$name, ${if (trained) "trained" else "no session"}"
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(if (trained) colors.accent else colors.surfaceRaised)
-                            .border(1.dp, if (trained) colors.accent else colors.border, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (trained) FormaIcon("checkmark", size = 14.dp, tint = colors.accentInk)
-                    }
-                    Text(
-                        day.start.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()),
-                        style = bodyFont(10f, FontWeight.Medium),
-                        color = colors.textSecondary,
-                    )
-                }
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+            MetricCard("Sets", "square.stack.3d.up", "${day.sets}", "", "${week.sets} this week", Modifier.weight(1f))
+            MetricCard(
+                "Volume", "scalemass", volume.first, volume.second,
+                "${Formatters.joined(Formatters.volumeParts(week.volumeKg, units))} this week", Modifier.weight(1f),
+            )
         }
-        FormaDivider()
-        Row(Modifier.fillMaxWidth()) {
-            MiniStat("${TrainingStats.currentStreak(state.sessions)}", "day streak", Modifier.weight(1f))
-            MiniStat("${state.completedSessions.size}", "total", Modifier.weight(1f))
-            MiniStat("${state.completedSessions.sumOf { TrainingStats.sessionReps(it) }}", "reps", Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier) {
-    val colors = FormaTheme.colors
-    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Text(value, style = displayFont(20f, FontWeight.SemiBold), color = colors.text)
-        Text(label, style = bodyFont(11f), color = colors.textSecondary)
     }
 }
 
@@ -474,9 +445,9 @@ private fun QuickAction(
     val colors = FormaTheme.colors
     Column(
         modifier
-            .clip(RoundedCornerShape(Radius.lg))
+            .clip(RoundedCornerShape(DashboardSpec.metricRadius))
             .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
+            .border(1.dp, colors.border, RoundedCornerShape(DashboardSpec.metricRadius))
             .formaClickable(onClick = onClick)
             .padding(Spacing.md),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),

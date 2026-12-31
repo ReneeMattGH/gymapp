@@ -224,8 +224,10 @@ private fun MainShell(
     val route = backStack?.destination?.route
     val showTabs = route in setOf(Routes.HOME, Routes.WORKOUTS, Routes.COMMUNITY, Routes.PROGRESS, Routes.PROFILE)
 
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+    var notificationsRequested by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             NavHost(
                 navController = navController,
                 startDestination = Routes.HOME,
@@ -243,6 +245,11 @@ private fun MainShell(
                         onOpenLibrary = { navController.navigate(Routes.LIBRARY) },
                         onOpenRecovery = { navController.navigate(Routes.RECOVERY) },
                         onOpenSession = { navController.navigate(Routes.session(it)) },
+                        onOpenDay = { navController.navigate(Routes.planDay(it)) },
+                        onOpenNotifications = {
+                            notificationsRequested = true
+                            navController.openTab(Routes.COMMUNITY)
+                        },
                     )
                 }
                 composable(Routes.WORKOUTS) {
@@ -259,6 +266,8 @@ private fun MainShell(
                         model = model,
                         state = state,
                         onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
+                        notificationsRequested = notificationsRequested,
+                        onNotificationsShown = { notificationsRequested = false },
                     )
                 }
                 composable(Routes.PROGRESS) {
@@ -354,7 +363,7 @@ private fun MainShell(
                 }
             }
         }
-        if (showTabs) {
+        if (showTabs) Box(Modifier.align(Alignment.BottomCenter)) {
             FormaTabBar(
                 items = TABS,
                 selected = route ?: Routes.HOME,

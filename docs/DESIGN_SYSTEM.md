@@ -62,3 +62,32 @@ Computed only from logged, non-warm-up sets in completed sessions.
 - Muscle balance: sets per primary muscle group in the selected range.
 - Personal records: heaviest weighted set per exercise; the change line compares
   the top weight of the last two sessions that included it.
+
+## Home and Progress dashboard
+
+Both platforms build these screens from the same parts: `Dashboard.kt` on Android and
+`Dashboard.swift` on iOS. `DashboardSpec` holds the same numbers in each. Change both together.
+
+| Part | Value |
+| --- | --- |
+| Chart and goal cards | radius 26, padding 18, 1 border |
+| Metric cards | radius 22, padding 16, two equal columns, gap 12 |
+| Space between sections | 26 |
+| Goal bar | 12 high |
+| Bars | up to 28 wide, 136 high, full-height track |
+| Date pill | 50 by 74 |
+| Trend line | 132 high, 2.5 stroke |
+| Navigation | floating capsule 68 high, inset 16, solid accent pill on the active tab |
+| Motion | selection 220 ms, charts 450 ms, goal 700 ms, standard ease; off with reduced motion |
+
+Tab order: Home, Workouts, Community, Progress, Profile.
+
+Home: greeting, weekly goal, today's workout, Recent Reports, Daily Activity, recent sessions,
+shortcuts, Apple Health (iOS only). Picking a bar in Recent Reports changes Daily Activity.
+
+Progress: date strip, that day's metrics, its week, trends, records, all time, check-ins,
+history. The selected date is the last day of every trend period.
+
+Data comes from logged sessions only (`TrainingStats`). Volume is weight times reps over sets
+with a weight. Elha stores no heart-rate history, so there is no heart-rate chart; the line
+chart shows volume, reps or session length instead.

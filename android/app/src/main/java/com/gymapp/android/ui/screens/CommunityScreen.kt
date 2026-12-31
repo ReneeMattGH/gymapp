@@ -86,6 +86,7 @@ import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TagLabel
 import com.gymapp.android.ui.components.TextButton
 import com.gymapp.android.ui.components.formaClickable
+import com.gymapp.android.ui.components.tabBarClearance
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
@@ -130,6 +131,8 @@ fun CommunityScreen(
     model: FormaViewModel,
     state: FormaUiState,
     onOpenAccount: () -> Unit,
+    notificationsRequested: Boolean = false,
+    onNotificationsShown: () -> Unit = {},
 ) {
     val community by model.community.state.collectAsStateWithLifecycle()
     val account = state.account
@@ -144,6 +147,12 @@ fun CommunityScreen(
             model.community.loadConnections()
             model.community.loadConversations()
         }
+    }
+
+    LaunchedEffect(notificationsRequested, verifiedAccount?.id) {
+        if (!notificationsRequested || verifiedAccount == null) return@LaunchedEffect
+        overlay = CommunityOverlay.Notifications
+        onNotificationsShown()
     }
 
     LaunchedEffect(section, verifiedAccount?.id) {
@@ -209,32 +218,38 @@ fun CommunityScreen(
             onAction = onOpenAccount,
         )
 
-        overlay is CommunityOverlay.ProfileEditor -> ProfileEditorScreen(
-            model = model,
-            community = community,
-            account = account,
-            localAge = state.profile?.age ?: 25,
-            onClose = closeOverlay,
-        )
+        overlay !is CommunityOverlay.None -> Box(Modifier.padding(bottom = tabBarClearance(extra = 0.dp))) {
+            when (val open = overlay) {
+                is CommunityOverlay.ProfileEditor -> ProfileEditorScreen(
+                    model = model,
+                    community = community,
+                    account = account,
+                    localAge = state.profile?.age ?: 25,
+                    onClose = closeOverlay,
+                )
 
-        overlay is CommunityOverlay.Gym -> GymPickerScreen(
-            model = model,
-            community = community,
-            onClose = closeOverlay,
-        )
+                is CommunityOverlay.Gym -> GymPickerScreen(
+                    model = model,
+                    community = community,
+                    onClose = closeOverlay,
+                )
 
-        overlay is CommunityOverlay.Notifications -> NotificationsScreen(
-            model = model,
-            community = community,
-            onClose = closeOverlay,
-        )
+                is CommunityOverlay.Notifications -> NotificationsScreen(
+                    model = model,
+                    community = community,
+                    onClose = closeOverlay,
+                )
 
-        overlay is CommunityOverlay.Thread -> ConversationThreadScreen(
-            model = model,
-            state = state,
-            conversation = (overlay as CommunityOverlay.Thread).conversation,
-            onClose = closeOverlay,
-        )
+                is CommunityOverlay.Thread -> ConversationThreadScreen(
+                    model = model,
+                    state = state,
+                    conversation = open.conversation,
+                    onClose = closeOverlay,
+                )
+
+                CommunityOverlay.None -> Unit
+            }
+        }
 
         else -> CommunityMain(
             model = model,
@@ -266,7 +281,7 @@ private fun CommunityGate(
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = Spacing.xl)
-            .padding(top = Spacing.md, bottom = Spacing.xxxl),
+            .padding(top = Spacing.md, bottom = tabBarClearance()),
         verticalArrangement = Arrangement.spacedBy(Spacing.xl),
     ) {
         PageHeading(
@@ -304,7 +319,7 @@ private fun CommunityMain(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.xl)
-                .padding(top = Spacing.md, bottom = Spacing.xxxl),
+                .padding(top = Spacing.md, bottom = tabBarClearance()),
             verticalArrangement = Arrangement.spacedBy(Spacing.xl),
         ) {
             PageHeading(
