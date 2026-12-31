@@ -29,63 +29,44 @@ struct FormaBackground: View {
 
 // MARK: - Navigation
 
-/// Floating pill navigation. Dimensions mirror `FormaTabBar` on Android.
+/// Elha's floating navigation. The current tab opens into a lit pill with its name; the others
+/// rest as icons. One animated position drives the pill and every width, so nothing drifts apart.
+/// Dimensions mirror `FormaTabBar` on Android.
 struct FormaTabBar: View {
     @Binding var selection: AppTab
 
     @Environment(\.formaPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Namespace private var indicator
 
-    private static let items: [(tab: AppTab, icon: String, label: String)] = [
-        (.home, "house", "Home"),
-        (.workouts, "dumbbell", "Workouts"),
-        (.community, "person.2", "Community"),
-        (.progress, "chart.line.uptrend.xyaxis", "Progress"),
-        (.profile, "person.crop.circle", "Profile"),
+    fileprivate static let items: [(tab: AppTab, icon: ElhaIcon, label: String)] = [
+        (.home, .home, "Home"),
+        (.workouts, .workouts, "Workouts"),
+        (.community, .community, "Community"),
+        (.progress, .progress, "Progress"),
+        (.profile, .profile, "Profile"),
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(Self.items, id: \.tab) { item in
-                let active = selection == item.tab
-                Button {
-                    guard !active else { return }
-                    Haptics.selection()
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.26)) { selection = item.tab }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 18, weight: .medium))
-                            .frame(height: 20)
-                            .scaleEffect(active ? 1.08 : 1)
-                        Text(item.label)
-                            .font(FormaFont.bodyFont(10, weight: active ? .semibold : .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    .foregroundStyle(active ? palette.accentInk : palette.textSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background {
-                        if active {
-                            Capsule()
-                                .fill(palette.accent)
-                                .matchedGeometryEffect(id: "tab", in: indicator)
-                        }
-                    }
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("tab.\(item.label)")
-                .accessibilityAddTraits(active ? .isSelected : [])
-            }
+        let index = Self.items.firstIndex { $0.tab == selection } ?? 0
+        TabBarRow(position: Double(index), index: index) { tab in
+            guard tab != selection else { return }
+            Haptics.selection()
+            withAnimation(reduceMotion ? nil : Animation.dashboard(0.3)) { selection = tab }
         }
-        .padding(6)
+        .animation(reduceMotion ? nil : Animation.dashboard(0.3), value: index)
+        .padding(7)
         .frame(height: DashboardSpec.tabBarHeight)
         .background(palette.surfaceRaised, in: Capsule())
-        .overlay { Capsule().strokeBorder(palette.borderStrong, lineWidth: 1) }
-        .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-        .padding(.horizontal, Spacing.lg)
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(colors: [palette.borderStrong, palette.border], startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
+        .padding(.horizontal, Spacing.xl)
         .padding(.vertical, Spacing.sm)
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity)
@@ -96,6 +77,76 @@ struct FormaTabBar: View {
                 .allowsHitTesting(false)
         }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+}
+
+private struct TabBarRow: View, Animatable {
+    var position: Double
+    var index: Int
+    var onSelect: (AppTab) -> Void
+    @Environment(\.formaPalette) private var palette
+
+    var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
+
+    private struct PressStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.9 : 1)
+                .animation(Animation.dashboard(0.12), value: configuration.isPressed)
+        }
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let items = FormaTabBar.items
+            // Narrow phones give the resting tabs more room to tap.
+            let open = min(DashboardSpec.tabActiveWidth, geometry.size.width * 0.38)
+            let closed = (geometry.size.width - open) / CGFloat(items.count - 1)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(palette.accent)
+                    .frame(width: open)
+                    .offset(x: closed * position)
+                HStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { offset, item in
+                        let active = offset == index
+                        let share = max(0, 1 - abs(position - Double(offset)))
+                        Button {
+                            onSelect(item.tab)
+                        } label: {
+                            HStack(spacing: 7) {
+                                ZStack {
+                                    ElhaGlyph(icon: item.icon, size: 23, active: active)
+                                        .foregroundStyle(palette.textSecondary)
+                                        .opacity(1 - share)
+                                    ElhaGlyph(icon: item.icon, size: 23, active: active)
+                                        .foregroundStyle(palette.accentInk)
+                                        .opacity(share)
+                                }
+                                // Only the tab being opened shows its name, so passing over a tab stays calm.
+                                if active && share > 0.4 {
+                                    Text(item.label)
+                                        .font(FormaFont.bodyFont(13.5, weight: .semibold))
+                                        .foregroundStyle(palette.accentInk)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.7)
+                                        .opacity((share - 0.4) / 0.6)
+                                }
+                            }
+                            .frame(width: closed + (open - closed) * share, height: geometry.size.height)
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(PressStyle())
+                        .accessibilityLabel(item.label)
+                        .accessibilityIdentifier("tab.\(item.label)")
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -187,43 +238,6 @@ struct GroupCard<Content: View>: View {
                 RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
                     .strokeBorder(palette.border, lineWidth: 1)
             }
-    }
-}
-
-struct BarRow: View {
-    var label: String
-    var value: String
-    var fraction: Double
-
-    @Environment(\.formaPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var appeared = false
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack {
-                Text(label)
-                    .font(FormaFont.bodyFont(13, weight: .medium))
-                    .foregroundStyle(palette.text)
-                    .lineLimit(1)
-                Spacer()
-                Text(value)
-                    .font(FormaFont.bodyFont(12))
-                    .foregroundStyle(palette.textSecondary)
-            }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(palette.surfaceRaised)
-                    Capsule()
-                        .fill(palette.accentText)
-                        .frame(width: geometry.size.width * (appeared || reduceMotion ? min(1, max(0, fraction)) : 0))
-                }
-            }
-            .frame(height: 8)
-        }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: appeared)
-        .onAppear { appeared = true }
-        .accessibilityElement(children: .combine)
     }
 }
 

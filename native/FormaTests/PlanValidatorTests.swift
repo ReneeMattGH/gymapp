@@ -278,4 +278,23 @@ final class TrainingAnalyticsTests: XCTestCase {
         XCTAssertEqual(Formatters.joined(Formatters.volumeParts(kilograms: 3450, units: .kg)), "3,450 kg")
         XCTAssertEqual(Formatters.joined(Formatters.volumeParts(kilograms: 100, units: .lb)), "220 lb")
     }
+
+    func testWeekComparisonUsesTheSameNumberOfDaysOfLastWeek() {
+        let calendar = Calendar.current
+        let start = TrainingStats.startOfWeek(Date(timeIntervalSinceReferenceDate: 800_000_000))
+        func on(_ id: String, _ offset: Int) -> WorkoutSession {
+            let noon = calendar.date(byAdding: .hour, value: 12, to: calendar.date(byAdding: .day, value: offset, to: start)!)!
+            return WorkoutSession(
+                id: id, userId: "user-1", planDayId: nil, title: "Session", focus: [],
+                startedAt: noon, endedAt: noon.addingTimeInterval(3600), durationSeconds: 3600,
+                status: .completed, sets: [], notes: nil
+            )
+        }
+        let today = calendar.date(byAdding: .day, value: 2, to: start)!
+        let lastWeek = [on("a", -7), on("late", -2)]
+        let thisWeek = [on("b", 0), on("c", 2)]
+        XCTAssertEqual(TrainingStats.secondsAheadOfLastWeek(lastWeek + thisWeek, today: today), 3600)
+        XCTAssertEqual(TrainingStats.secondsAheadOfLastWeek(lastWeek, today: today), -3600)
+        XCTAssertNil(TrainingStats.secondsAheadOfLastWeek(thisWeek, today: today))
+    }
 }

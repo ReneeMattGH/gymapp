@@ -289,6 +289,18 @@ enum TrainingStats {
         activity(sessions, from: startOfWeek(date, calendar: calendar), days: 7, calendar: calendar)
     }
 
+    /// This week so far minus the same number of days of last week, in seconds.
+    /// Nil when last week had no training, because there is nothing to compare with.
+    static func secondsAheadOfLastWeek(_ sessions: [WorkoutSession], today: Date, calendar: Calendar = .current) -> Int? {
+        let start = startOfWeek(today, calendar: calendar)
+        let elapsed = (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: today)).day ?? 0) + 1
+        guard let previous = calendar.date(byAdding: .day, value: -7, to: start) else { return nil }
+        let lastWeek = activity(sessions, from: previous, days: 7, calendar: calendar)
+        guard total(lastWeek).workouts > 0 else { return nil }
+        let soFar = total(activity(sessions, from: start, days: elapsed, calendar: calendar)).seconds
+        return soFar - total(Array(lastWeek.prefix(elapsed))).seconds
+    }
+
     static func total(_ days: [DayActivity]) -> DayActivity {
         days.dropFirst().reduce(days.first ?? DayActivity(date: Date())) { $0 + $1 }
     }

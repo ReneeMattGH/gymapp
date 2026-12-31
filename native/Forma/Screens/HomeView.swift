@@ -37,24 +37,22 @@ struct HomeView: View {
                     if let startError {
                         ErrorBanner(message: startError)
                     }
-                    VStack(spacing: DashboardSpec.gap) {
-                        goalCard.cardEntrance(0)
-                        todayCard.cardEntrance(1)
-                    }
-                    VStack(alignment: .leading, spacing: Spacing.md) {
-                        SectionHeader(title: "Recent Reports")
+                    featureCard.cardEntrance(0)
+                    VStack(alignment: .leading, spacing: DashboardSpec.titleGap) {
+                        SectionTitle(title: "Recent Reports")
                         weekReport(week, selected: selected)
                     }
-                    .cardEntrance(2)
-                    VStack(alignment: .leading, spacing: Spacing.md) {
-                        dailyHeader(selected)
-                        if let day = week.first(where: { $0.date == selected }) {
-                            dailyMetrics(day, week: TrainingStats.total(week))
-                        }
+                    .cardEntrance(1)
+                    VStack(alignment: .leading, spacing: DashboardSpec.titleGap) {
+                        SectionTitle(
+                            title: "Daily Activity",
+                            trailing: selected == today ? "Today" : Formatters.longDate(selected)
+                        )
+                        dailyMetrics(week, index: week.firstIndex { $0.date == selected } ?? 0)
                     }
-                    .cardEntrance(3)
-                    recentSection
-                    quickActions
+                    .cardEntrance(2)
+                    recentSection.cardEntrance(3)
+                    shortcuts
                     performanceSection
                     Text("Elha provides general fitness guidance, not medical advice. Stop if you feel pain, dizziness, or unusual shortness of breath.")
                         .font(FormaFont.bodyFont(10.5))
@@ -67,6 +65,7 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
+            .overlay(alignment: .top) { TopFade() }
             .background(FormaBackground())
             .toolbar(.hidden, for: .navigationBar)
             .onChange(of: model.pendingDeepLink, initial: true) { _, link in
@@ -100,8 +99,8 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        HStack(spacing: Spacing.sm) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Text(message)
                         .font(FormaFont.bodyFont(14, weight: .medium))
@@ -109,23 +108,32 @@ struct HomeView: View {
                     syncBadge
                 }
                 Text("Hi, \(firstName)")
-                    .font(FormaFont.displayFont(32, weight: .bold))
+                    .style(.page)
                     .foregroundStyle(palette.text)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: Spacing.xs)
-            IconButton(systemImage: "bell", label: "Community notifications") {
+            Button {
+                Haptics.light()
                 selection = .community
                 model.pendingDeepLink = .notifications
+            } label: {
+                ElhaGlyph(icon: .bell, size: 24)
+                    .foregroundStyle(palette.text)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(PressableScaleStyle())
+            .accessibilityLabel("Community notifications")
             Button {
                 Haptics.light()
                 selection = .profile
             } label: {
-                ProfileAvatar(profile: model.profile, size: 44)
-                    .contentShape(Circle())
+                ProfileAvatar(profile: model.profile, size: 40)
+                    .frame(width: 48, height: 48, alignment: .trailing)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(PressableScaleStyle())
             .accessibilityLabel("Open your profile")
@@ -161,181 +169,181 @@ struct HomeView: View {
 
     // MARK: - Goal and today
 
-    private var goalCard: some View {
-        let left = weeklyTarget - weekCount
-        return Button {
-            Haptics.light()
-            selection = .progress
-        } label: {
-            GoalCard(
-                title: "Weekly goal",
-                detail: left <= 0
-                    ? "Target hit. Anything else is a bonus."
-                    : "\(left) \(left == 1 ? "workout" : "workouts") to go",
-                done: weekCount,
-                target: weeklyTarget,
-                streak: TrainingStats.currentStreak(model.sessions)
-            )
+    /// Status on top, next action underneath: the two things Home is for, in one card.
+    private var featureCard: some View {
+        DashboardCard(surface: .feature, padding: 0) {
+            Button {
+                Haptics.light()
+                selection = .progress
+            } label: {
+                GoalSummary(done: weekCount, target: weeklyTarget, streak: TrainingStats.currentStreak(model.sessions))
+                    .padding(DashboardSpec.cardPadding)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableScaleStyle())
+            Hairline()
+            todayRow
         }
-        .buttonStyle(PressableScaleStyle())
     }
 
-    /// One compact row for today, so starting a workout stays on the first screen.
     @ViewBuilder
-    private var todayCard: some View {
+    private var todayRow: some View {
         if let day = model.todayDay {
             if day.isRestDay {
-                todayRow(
-                    overline: "Rest day",
-                    title: "Recovery",
-                    detail: [
-                        day.restNote ?? "Recovery is part of the programme. Keep today easy.",
-                        model.nextDay.map { "Next: \($0.title)." },
-                    ].compactMap { $0 }.joined(separator: " ")
-                ) {
-                    RecoveryView()
-                } trailing: {
+                actionRow {
                     NavigationLink {
                         RecoveryView()
                     } label: {
-                        roundAction("leaf.fill", filled: false)
+                        todayText(
+                            overline: "Rest day",
+                            title: "Recovery",
+                            detail: [day.restNote ?? "Keep today easy.", model.nextDay.map { "Next: \($0.title)." }]
+                                .compactMap { $0 }
+                                .joined(separator: " "),
+                            primary: false
+                        )
+                    }
+                    .buttonStyle(PressableScaleStyle())
+                    NavigationLink {
+                        RecoveryView()
+                    } label: {
+                        actionLabel("Open", icon: nil, primary: false)
                     }
                     .buttonStyle(PressableScaleStyle())
                     .accessibilityLabel("Open recovery")
                 }
             } else {
-                let sets = day.exercises.reduce(0) { $0 + $1.sets }
-                todayRow(
-                    overline: model.activeWorkout != nil ? "In progress" : (trainedToday ? "Done today" : "Today's workout"),
-                    title: day.title,
-                    detail: "\(day.exercises.count) exercises · \(sets) sets · \(day.estimatedMinutes) min"
-                ) {
-                    PlanDayDetailView(day: day)
-                } trailing: {
+                let running = model.activeWorkout != nil
+                let primary = running || !trainedToday
+                actionRow {
+                    NavigationLink {
+                        PlanDayDetailView(day: day)
+                    } label: {
+                        todayText(
+                            overline: running ? "In progress" : (trainedToday ? "Done today" : "Today's workout"),
+                            title: day.title,
+                            detail: "\(day.exercises.count) exercises · \(day.estimatedMinutes) min",
+                            primary: primary
+                        )
+                    }
+                    .buttonStyle(PressableScaleStyle())
                     Button {
                         start(day)
                     } label: {
-                        roundAction("play.fill", filled: model.activeWorkout != nil || !trainedToday)
+                        actionLabel(running ? "Resume" : (trainedToday ? "Repeat" : "Start"), icon: primary ? .play : nil, primary: primary)
                     }
                     .buttonStyle(PressableScaleStyle())
-                    .accessibilityLabel(model.activeWorkout != nil ? "Resume workout" : "Start workout")
+                    .accessibilityLabel(running ? "Resume workout" : "Start workout")
                 }
             }
         } else {
             Button {
                 selection = .workouts
             } label: {
-                DashboardCard {
-                    HStack(spacing: Spacing.md) {
-                        todayText(
-                            overline: "Get started",
-                            title: "No plan yet",
-                            detail: "Build a plan and today's session shows up here."
-                        )
-                        roundAction("plus", filled: true)
-                    }
+                actionRow {
+                    todayText(
+                        overline: "Get started",
+                        title: "No plan yet",
+                        detail: "Build one and today's session shows here.",
+                        primary: true
+                    )
+                    actionLabel("Build plan", icon: .plus, primary: true)
                 }
             }
             .buttonStyle(PressableScaleStyle())
         }
     }
 
-    /// The text opens the details; the round button acts straight away.
-    private func todayRow<Destination: View, Trailing: View>(
-        overline: String,
-        title: String,
-        detail: String,
-        @ViewBuilder destination: @escaping () -> Destination,
-        @ViewBuilder trailing: () -> Trailing
-    ) -> some View {
-        DashboardCard {
-            HStack(spacing: Spacing.md) {
-                NavigationLink(destination: destination) {
-                    todayText(overline: overline, title: title, detail: detail)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableScaleStyle())
-                trailing()
-            }
-        }
+    /// The text opens the details; the button acts straight away.
+    private func actionRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: Spacing.md) { content() }
+            .padding(.leading, DashboardSpec.cardPadding)
+            .padding([.vertical, .trailing], Spacing.lg)
     }
 
-    private func todayText(overline: String, title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(overline)
-                .font(FormaFont.bodyFont(12, weight: .semibold))
-                .foregroundStyle(palette.accentText)
-            Text(title)
-                .font(FormaFont.displayFont(20, weight: .bold))
-                .foregroundStyle(palette.text)
-                .lineLimit(2)
+    private func todayText(overline: String, title: String, detail: String, primary: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(overline).style(.label).foregroundStyle(primary ? palette.accentText : palette.textSecondary)
+            Text(title).style(.section).foregroundStyle(palette.text).lineLimit(2)
             Text(detail)
-                .font(FormaFont.bodyFont(12.5))
+                .style(.caption)
                 .foregroundStyle(palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    private func roundAction(_ systemImage: String, filled: Bool) -> some View {
-        Image(systemName: systemImage)
-            .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(filled ? palette.accentInk : palette.accentText)
-            .frame(width: 52, height: 52)
-            .background(filled ? palette.accent : palette.accentSoft, in: Circle())
-            .contentShape(Circle())
+    private func actionLabel(_ title: String, icon: ElhaIcon?, primary: Bool) -> some View {
+        HStack(spacing: 5) {
+            if let icon { ElhaGlyph(icon: icon, size: 20, weight: 2.2) }
+            Text(title).font(FormaFont.bodyFont(15, weight: .semibold)).lineLimit(1)
+        }
+        .foregroundStyle(primary ? palette.accentInk : palette.text)
+        .padding(.leading, icon == nil ? 18 : 14)
+        .padding(.trailing, 18)
+        .frame(height: 46)
+        .background(primary ? palette.accent : Color.clear, in: Capsule())
+        .overlay { if !primary { Capsule().strokeBorder(palette.borderStrong, lineWidth: 1) } }
+        .contentShape(Capsule())
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Reports
 
     private func weekReport(_ week: [TrainingStats.DayActivity], selected: Date) -> some View {
-        let total = TrainingStats.total(week)
-        let time = Formatters.durationParts(total.seconds)
+        let time = Formatters.durationParts(TrainingStats.total(week).seconds)
         return DashboardCard {
-            ChartHeader(
-                systemImage: "chart.bar.fill",
-                title: "Activity",
-                value: time.value,
-                unit: time.unit,
-                caption: "\(total.workouts) \(total.workouts == 1 ? "workout" : "workouts") this week",
-                action: (label: "Open Progress", action: { selection = .progress })
-            )
             if model.completedSessions.isEmpty {
-                ChartEmpty(message: "Your training minutes fill this chart after your first workout.")
+                ChartEmpty(message: "Finish a workout and your training time builds up here, day by day.")
             } else {
+                ChartHeader(
+                    title: "Training time this week",
+                    value: time.value,
+                    unit: time.unit,
+                    action: (label: "Open Progress", action: { selection = .progress })
+                )
+                WeekComparison(seconds: TrainingStats.secondsAheadOfLastWeek(model.sessions, today: today))
                 RoundedBars(
-                    items: BarItem.week(week, today: today) { Double($0.seconds) },
+                    items: BarItem.week(week, today: today, value: { Double($0.seconds) }) {
+                        Formatters.joined(Formatters.durationParts($0.seconds))
+                    },
                     selectedIndex: week.firstIndex { $0.date == selected } ?? 0
                 ) { selectedDay = week[$0].date }
-                .padding(.top, Spacing.lg)
+                .padding(.top, Spacing.sm)
             }
         }
     }
 
-    private func dailyHeader(_ selected: Date) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            SectionHeader(title: "Daily Activity")
-            Text(selected == today ? "Today" : Formatters.longDate(selected))
-                .font(FormaFont.bodyFont(13, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-        }
-    }
-
-    private func dailyMetrics(_ day: TrainingStats.DayActivity, week: TrainingStats.DayActivity) -> some View {
+    private func dailyMetrics(_ week: [TrainingStats.DayActivity], index: Int) -> some View {
+        let day = week[index]
+        let total = TrainingStats.total(week)
         let time = Formatters.durationParts(day.seconds)
         let volume = Formatters.volumeParts(kilograms: day.volumeKg, units: model.units)
-        let weekTime = Formatters.joined(Formatters.durationParts(week.seconds))
-        let weekVolume = Formatters.joined(Formatters.volumeParts(kilograms: week.volumeKg, units: model.units))
+        let weekTime = Formatters.joined(Formatters.durationParts(total.seconds))
+        let weekVolume = Formatters.joined(Formatters.volumeParts(kilograms: total.volumeKg, units: model.units))
         return VStack(spacing: DashboardSpec.gap) {
             HStack(spacing: DashboardSpec.gap) {
-                MetricCard(title: "Workouts", systemImage: "dumbbell.fill", value: "\(day.workouts)", unit: "", caption: "\(week.workouts) this week")
-                MetricCard(title: "Duration", systemImage: "timer", value: time.value, unit: time.unit, caption: "\(weekTime) this week")
+                MetricCard(
+                    title: "Duration", icon: .timer, value: time.value, unit: time.unit, caption: "\(weekTime) this week",
+                    ticks: week.map { Double($0.seconds) }, selectedTick: index
+                )
+                MetricCard(
+                    title: "Volume", icon: .volume, value: volume.value, unit: volume.unit, caption: "\(weekVolume) this week",
+                    ticks: week.map(\.volumeKg), selectedTick: index
+                )
             }
             HStack(spacing: DashboardSpec.gap) {
-                MetricCard(title: "Sets", systemImage: "square.stack.3d.up.fill", value: "\(day.sets)", unit: "", caption: "\(week.sets) this week")
-                MetricCard(title: "Volume", systemImage: "scalemass.fill", value: volume.value, unit: volume.unit, caption: "\(weekVolume) this week")
+                MetricCard(
+                    title: "Sets", icon: .sets, value: "\(day.sets)", unit: "", caption: "\(total.sets) this week",
+                    ticks: week.map { Double($0.sets) }, selectedTick: index
+                )
+                MetricCard(
+                    title: "Workouts", icon: .workouts, value: "\(day.workouts)", unit: "", caption: "\(total.workouts) this week",
+                    ticks: week.map { Double($0.workouts) }, selectedTick: index
+                )
             }
         }
     }
@@ -343,69 +351,52 @@ struct HomeView: View {
     // MARK: - Recent
 
     private var recentSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            SectionHeader(title: "Recent sessions", action: (label: "See all", action: { selection = .progress }))
+        VStack(alignment: .leading, spacing: DashboardSpec.titleGap) {
             if model.completedSessions.isEmpty {
-                DashboardCard {
-                    ChartEmpty(message: "Finish your first workout and it will appear here with the sets you logged.")
-                }
+                SectionTitle(title: "Recent sessions")
+                DashboardCard { ChartEmpty(message: "Your finished workouts will be listed here.", icon: .workouts) }
             } else {
-                VStack(spacing: Spacing.sm) {
-                    ForEach(model.completedSessions.prefix(3)) { session in
-                        SessionLink(session: session)
-                    }
+                SectionTitle(title: "Recent sessions", action: (label: "See all", action: { selection = .progress }))
+                SessionList(sessions: Array(model.completedSessions.prefix(3)))
+            }
+        }
+    }
+
+    private var shortcuts: some View {
+        VStack(alignment: .leading, spacing: DashboardSpec.titleGap) {
+            SectionTitle(title: "Shortcuts")
+            DashboardCard(padding: 0) {
+                NavigationLink {
+                    ExerciseLibraryView()
+                } label: {
+                    shortcut(.library, title: "Exercise library", detail: "Form guides for every movement")
                 }
+                .buttonStyle(PressableScaleStyle())
+                Hairline()
+                NavigationLink {
+                    RecoveryView()
+                } label: {
+                    shortcut(.recovery, title: "Recovery", detail: "Mobility and rest-day ideas")
+                }
+                .buttonStyle(PressableScaleStyle())
             }
         }
     }
 
-    // MARK: - Quick actions
-
-    private var quickActions: some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            SectionHeader(title: "Shortcuts")
-            quickActionRow
-        }
-    }
-
-    private var quickActionRow: some View {
-        HStack(spacing: DashboardSpec.gap) {
-            NavigationLink {
-                ExerciseLibraryView()
-            } label: {
-                quickAction(icon: "figure.strengthtraining.traditional", title: "Exercise library", detail: "Form guides")
+    private func shortcut(_ icon: ElhaIcon, title: String, detail: String) -> some View {
+        HStack(spacing: Spacing.lg) {
+            ElhaGlyph(icon: icon, size: 24).foregroundStyle(palette.accentText)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).style(.title).foregroundStyle(palette.text)
+                Text(detail).style(.caption).foregroundStyle(palette.textSecondary)
             }
-            .buttonStyle(PressableScaleStyle())
-            NavigationLink {
-                RecoveryView()
-            } label: {
-                quickAction(icon: "leaf", title: "Recovery", detail: "Mobility & rest")
-            }
-            .buttonStyle(PressableScaleStyle())
+            Spacer(minLength: 0)
+            ElhaGlyph(icon: .forward, size: 18).foregroundStyle(palette.textTertiary)
         }
-    }
-
-    private func quickAction(icon: String, title: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(palette.accentText)
-                .frame(width: 36, height: 36)
-                .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            Text(title)
-                .font(FormaFont.bodyFont(13, weight: .semibold))
-                .foregroundStyle(palette.text)
-            Text(detail)
-                .font(FormaFont.bodyFont(10.5))
-                .foregroundStyle(palette.textTertiary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Spacing.md)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: DashboardSpec.metricRadius, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: DashboardSpec.metricRadius, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
-        }
+        .padding(.horizontal, DashboardSpec.cardPadding)
+        .padding(.vertical, 15)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Apple Health (optional)
@@ -413,12 +404,12 @@ struct HomeView: View {
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             if model.healthOptIn && model.healthAvailable {
-                SectionHeader(
+                SectionTitle(
                     title: "Apple Health",
                     action: (label: "Refresh", action: { Task { await model.loadTodayHealth(force: true) } })
                 )
             } else {
-                SectionHeader(title: "Apple Health")
+                SectionTitle(title: "Apple Health")
             }
             performanceContent
         }
@@ -571,7 +562,8 @@ extension BarItem {
     static func week(
         _ days: [TrainingStats.DayActivity],
         today: Date,
-        value: (TrainingStats.DayActivity) -> Double
+        value: (TrainingStats.DayActivity) -> Double,
+        label: (TrainingStats.DayActivity) -> String
     ) -> [BarItem] {
         days.map { day in
             let name = day.date.formatted(.dateTime.weekday(.wide))
@@ -581,51 +573,63 @@ extension BarItem {
                 description: day.workouts == 0
                     ? "\(name), no session"
                     : "\(name), \(Formatters.minutesLabel(day.seconds)), \(day.sets) sets",
+                valueLabel: value(day) > 0 ? label(day) : "",
                 enabled: day.date <= today
             )
         }
     }
 }
 
-/// A finished session that opens its details. Shared by Home and Progress.
-struct SessionLink: View {
-    var session: WorkoutSession
+/// Finished sessions in one panel, led by their date. Shared by Home and Progress.
+struct SessionList: View {
+    var sessions: [WorkoutSession]
     @Environment(\.formaPalette) private var palette
 
     var body: some View {
-        NavigationLink {
-            SessionDetailView(session: session)
-        } label: {
-            label
+        DashboardCard(padding: 0) {
+            ForEach(Array(sessions.enumerated()), id: \.element.id) { index, session in
+                if index > 0 { Hairline(inset: 74) }
+                NavigationLink {
+                    SessionDetailView(session: session)
+                } label: {
+                    row(session)
+                }
+                .buttonStyle(PressableScaleStyle())
+            }
         }
-        .buttonStyle(PressableScaleStyle())
     }
 
-    private var label: some View {
-        HStack(spacing: Spacing.md) {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(palette.accentText)
-                .frame(width: 38, height: 38)
-                .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.title)
-                    .font(FormaFont.bodyFont(14, weight: .semibold))
+    private func row(_ session: WorkoutSession) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.startedAt.formatted(.dateTime.day()))
+                    .font(FormaFont.displayFont(22))
                     .foregroundStyle(palette.text)
-                Text(TrainingStats.sessionSubtitle(session))
-                    .font(FormaFont.bodyFont(11))
-                    .foregroundStyle(palette.textTertiary)
+                    .frame(height: 24)
+                Text(session.startedAt.formatted(.dateTime.month(.abbreviated)))
+                    .style(.axis)
+                    .foregroundStyle(palette.textSecondary)
             }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(palette.textTertiary)
+            .frame(width: 54, alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.title).style(.title).foregroundStyle(palette.text).lineLimit(1)
+                Text(detail(session)).style(.caption).foregroundStyle(palette.textSecondary)
+            }
+            Spacer(minLength: Spacing.sm)
+            ElhaGlyph(icon: .forward, size: 18).foregroundStyle(palette.textTertiary)
         }
-        .padding(Spacing.md)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.md, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
+        .padding(.horizontal, DashboardSpec.cardPadding)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Camera form checks have reps instead of logged sets.
+    private func detail(_ session: WorkoutSession) -> String {
+        let time = Formatters.minutesLabel(session.durationSeconds)
+        guard let form = session.formAnalysis else {
+            return "\(time) · \(session.sets.count) \(session.sets.count == 1 ? "set" : "sets")"
         }
+        return "\(time) · \(form.repCount.map { "\($0) reps" } ?? "reps unavailable") · form check"
     }
 }
