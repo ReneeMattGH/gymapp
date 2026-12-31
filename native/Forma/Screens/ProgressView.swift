@@ -1,12 +1,19 @@
-import Charts
 import SwiftUI
 
 struct ProgressScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.formaPalette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showCheckIn = false
+    @State private var showAllHistory = false
+    @State private var pickedDate: Date?
     @State private var range: Range = .month
+    @State private var dayMetric: DayMetric = .time
+    @State private var pickedTrend: TrendMetric?
+    @State private var trendIndex: Int?
+    @State private var bucketIndex: Int?
+    @State private var weightIndex: Int?
+
+    private static let historyPreview = 5
 
     private enum Range: String, CaseIterable, Identifiable {
         case week, month, threeMonths, year
@@ -32,51 +39,102 @@ struct ProgressScreen: View {
 
         var subtitle: String {
             switch self {
-            case .week: "Last seven days"
-            case .month: "Last four weeks"
-            case .threeMonths: "Last thirteen weeks"
-            case .year: "Last twelve months"
+            case .week: "Seven days"
+            case .month: "Four weeks"
+            case .threeMonths: "Thirteen weeks"
+            case .year: "Twelve months"
             }
         }
 
         var days: Int {
             switch self {
             case .week: 7
-            case .month: 30
-            case .threeMonths: 90
+            case .month: 28
+            case .threeMonths: 91
             case .year: 365
             }
         }
     }
 
-    private struct ChartBucket: Identifiable {
-        let id: Date
+    private struct ChartBucket {
         let label: String
         let value: Int
     }
 
-    private var buckets: [ChartBucket] {
-        switch range {
-        case .week:
-            TrainingStats.lastDaysCounts(model.sessions, days: 7)
-                .map { ChartBucket(id: $0.start, label: $0.label, value: $0.value) }
-        case .month:
-            TrainingStats.lastWeeksCounts(model.sessions, weeks: 4)
-                .map { ChartBucket(id: $0.start, label: $0.label, value: $0.value) }
-        case .threeMonths:
-            TrainingStats.lastWeeksCounts(model.sessions, weeks: 13)
-                .map { ChartBucket(id: $0.start, label: $0.label, value: $0.value) }
-        case .year:
-            TrainingStats.lastMonthsCounts(model.sessions, months: 12)
-                .map { ChartBucket(id: $0.start, label: $0.label, value: $0.value) }
+    private enum DayMetric: String, CaseIterable {
+        case time = "Time", sets = "Sets", volume = "Volume"
+
+        func value(_ day: TrainingStats.DayActivity) -> Double {
+            switch self {
+            case .time: Double(day.seconds)
+            case .sets: Double(day.sets)
+            case .volume: day.volumeKg
+            }
+        }
+
+        func parts(_ value: Double, units: UnitSystem) -> (value: String, unit: String) {
+            switch self {
+            case .time: Formatters.durationParts(Int(value))
+            case .sets: ("\(Int(value))", Int(value) == 1 ? "set" : "sets")
+            case .volume: Formatters.volumeParts(kilograms: value, units: units)
+            }
+        }
+    }
+
+    private enum TrendMetric: String, CaseIterable {
+        case volume, reps, time
+
+        var title: String {
+            switch self {
+            case .volume: "Training volume"
+            case .reps: "Reps per session"
+            case .time: "Session length"
+            }
+        }
+
+        func value(_ session: WorkoutSession) -> Double {
+            switch self {
+            case .volume: TrainingStats.sessionVolume(session)
+            case .reps: Double(TrainingStats.sessionReps(session))
+            case .time: Double(session.durationSeconds)
+            }
+        }
+
+        func parts(_ value: Double, units: UnitSystem) -> (value: String, unit: String) {
+            switch self {
+            case .volume: Formatters.volumeParts(kilograms: value, units: units)
+            case .reps: ("\(Int(value.rounded()))", "reps")
+            case .time: Formatters.durationParts(Int(value))
+            }
+        }
+    }
+
+    // MARK: - Period
+
+    private var calendar: Calendar { .current }
+    private var today: Date { calendar.startOfDay(for: Date()) }
+    private var date: Date { pickedDate ?? today }
+    private var trained: Set<Date> { TrainingStats.activeDayKeys(model.sessions) }
+
+    /// The reporting period ends with the selected date.
+    private var until: Date { calendar.date(byAdding: .day, value: 1, to: date) ?? .distantFuture }
+    private var since: Date { calendar.date(byAdding: .day, value: 1 - range.days, to: date) ?? .distantPast }
+
+    /// Reaches back to the first session, at least four weeks and at most a year.
+    private var days: [Date] {
+        let fourWeeks = calendar.date(byAdding: .day, value: -27, to: today) ?? today
+        let year = calendar.date(byAdding: .day, value: -364, to: today) ?? today
+        let first = max(min(trained.min() ?? today, fourWeeks), year)
+        let count = calendar.dateComponents([.day], from: first, to: today).day ?? 0
+        return (0...max(0, count)).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset, to: first).map { calendar.startOfDay(for: $0) }
         }
     }
 
     private var sessionPoints: [WorkoutSession] {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -range.days, to: Date()) ?? .distantPast
-        return Array(
+        Array(
             model.completedSessions
-                .filter { $0.startedAt >= cutoff }
+                .filter { $0.startedAt >= since && $0.startedAt < until }
                 .sorted { $0.startedAt < $1.startedAt }
                 .suffix(40)
         )
@@ -88,37 +146,30 @@ struct ProgressScreen: View {
             .sorted { $0.recordedAt < $1.recordedAt }
     }
 
-    private var totalSeconds: Int {
-        model.completedSessions.reduce(0) { $0 + $1.durationSeconds }
-    }
-
-    private var timeTrainedText: String {
-        totalSeconds > 0 && totalSeconds < 60
-            ? "<1 min"
-            : Formatters.minutesLabel(totalSeconds)
+    private func select(_ day: Date) {
+        pickedDate = day == today ? nil : day
+        trendIndex = nil
+        bucketIndex = nil
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.xl) {
-                    PageHeading(
-                        eyebrow: "Progress",
-                        title: "The work adds up",
-                        subtitle: "Charts use only sessions and sets you have actually logged."
-                    )
-                    statGrid
-                    rangeChips
-                    weeklyChart
-                    repsChart
-                    muscleBalance
-                    recordsSection
-                    checkInSection
-                    historySection
+                    header.padding(.horizontal, Spacing.xl)
+                    DateStrip(days: days, selected: date, trained: trained, onSelect: select)
+                    VStack(alignment: .leading, spacing: DashboardSpec.section) {
+                        daySection
+                        trendSection
+                        recordsSection
+                        allTimeSection
+                        checkInSection
+                        historySection
+                    }
+                    .padding(.horizontal, Spacing.xl)
                 }
-                .padding(.horizontal, Spacing.xl)
                 .padding(.top, Spacing.md)
-                .padding(.bottom, Spacing.xxxl)
+                .padding(.bottom, Spacing.xxl)
                 .frame(maxWidth: 620)
                 .frame(maxWidth: .infinity)
             }
@@ -134,29 +185,119 @@ struct ProgressScreen: View {
         }
     }
 
-    // MARK: - Stats
+    private var header: some View {
+        HStack {
+            Text("Progress")
+                .font(FormaFont.displayFont(30, weight: .bold))
+                .foregroundStyle(palette.text)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: Spacing.sm)
+            if date != today {
+                Button {
+                    Haptics.selection()
+                    select(today)
+                } label: {
+                    Text("Today")
+                        .font(FormaFont.bodyFont(13, weight: .semibold))
+                        .foregroundStyle(palette.accentText)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(palette.accentSoft, in: Capsule())
+                }
+                .buttonStyle(PressableScaleStyle())
+            } else {
+                Text(date.formatted(.dateTime.month(.wide).year()))
+                    .font(FormaFont.bodyFont(13, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+            }
+        }
+        .frame(minHeight: 44)
+    }
 
-    private var statGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.sm), GridItem(.flexible(), spacing: Spacing.sm)], spacing: Spacing.sm) {
-            StatTile(value: "\(model.completedSessions.count)", label: "Sessions", detail: "completed")
-            StatTile(value: "\(TrainingStats.currentStreak(model.sessions))", label: "Streak", detail: "days", accent: true)
-            StatTile(value: "\(model.completedSessions.reduce(0) { $0 + TrainingStats.sessionReps($1) })", label: "Reps", detail: "logged")
-            StatTile(value: timeTrainedText, label: "Time", detail: "trained")
+    private func sectionTitle(_ text: String) -> some View {
+        Text(text)
+            .font(FormaFont.displayFont(18, weight: .semibold))
+            .foregroundStyle(palette.text)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: - Selected day
+
+    private var daySection: some View {
+        let week = TrainingStats.weekActivity(model.sessions, containing: date)
+        let day = week.first { $0.date == date } ?? TrainingStats.DayActivity(date: date)
+        let total = TrainingStats.total(week)
+        let weekWord = week.contains { $0.date == today } ? "this week" : "that week"
+        let time = Formatters.durationParts(day.seconds)
+        let volume = Formatters.volumeParts(kilograms: day.volumeKg, units: model.units)
+        let weekTime = Formatters.joined(Formatters.durationParts(total.seconds))
+        let weekVolume = Formatters.joined(Formatters.volumeParts(kilograms: total.volumeKg, units: model.units))
+        return VStack(alignment: .leading, spacing: DashboardSpec.gap) {
+            sectionTitle(date == today ? "Today" : Formatters.longDate(date))
+            HStack(spacing: DashboardSpec.gap) {
+                MetricCard(title: "Duration", systemImage: "timer", value: time.value, unit: time.unit, caption: "\(weekTime) \(weekWord)")
+                MetricCard(title: "Volume", systemImage: "scalemass.fill", value: volume.value, unit: volume.unit, caption: "\(weekVolume) \(weekWord)")
+            }
+            .cardEntrance(0)
+            weekCard(week, day: day, total: total)
+                .cardEntrance(1)
+            ForEach(TrainingStats.sessionsOnDay(model.sessions, date: date)) { session in
+                SessionLink(session: session)
+            }
         }
     }
 
-    // MARK: - Charts
-
-    private var rangeChips: some View {
-        SegmentedControl(
-            options: Range.allCases.map(\.label),
-            selectedIndex: Range.allCases.firstIndex(of: range) ?? 0,
-            accessibilityLabels: Range.allCases.map(Self.accessibilityLabel(for:))
-        ) { index in
-            range = Range.allCases[index]
+    /// The week around the selected date. Picking a bar moves the date.
+    private func weekCard(_ week: [TrainingStats.DayActivity], day: TrainingStats.DayActivity, total: TrainingStats.DayActivity) -> some View {
+        let parts = dayMetric.parts(dayMetric.value(day), units: model.units)
+        return DashboardCard {
+            ChartHeader(
+                systemImage: "chart.bar.fill",
+                title: "Activity",
+                value: parts.value,
+                unit: parts.unit,
+                caption: "\(Formatters.shortDate(week.first?.date ?? date)) – \(Formatters.shortDate(week.last?.date ?? date))"
+            )
+            if trained.isEmpty {
+                ChartEmpty(message: "Finish a workout to start this chart.")
+            } else {
+                RoundedBars(
+                    items: BarItem.week(week, today: today) { dayMetric.value($0) },
+                    selectedIndex: week.firstIndex { $0.date == date } ?? 0
+                ) { select(week[$0].date) }
+                .padding(.top, Spacing.lg)
+                MetricTabs(
+                    items: DayMetric.allCases.map { metric in
+                        (label: metric.rawValue, value: Formatters.joined(metric.parts(metric.value(total), units: model.units)))
+                    },
+                    selectedIndex: DayMetric.allCases.firstIndex(of: dayMetric) ?? 0
+                ) { dayMetric = DayMetric.allCases[$0] }
+                .padding(.top, Spacing.lg)
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Chart time range")
+    }
+
+    // MARK: - Trends
+
+    private var trendSection: some View {
+        VStack(alignment: .leading, spacing: DashboardSpec.gap) {
+            sectionTitle(date == today ? "Trends" : "Trends to \(Formatters.shortDate(date))")
+            SegmentedControl(
+                options: Range.allCases.map(\.label),
+                selectedIndex: Range.allCases.firstIndex(of: range) ?? 0,
+                accessibilityLabels: Range.allCases.map(Self.accessibilityLabel(for:))
+            ) { index in
+                range = Range.allCases[index]
+                trendIndex = nil
+                bucketIndex = nil
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Chart time range")
+            trendCard
+            // One week is already the chart above.
+            if range != .week { sessionsCard }
+            muscleBalance
+        }
     }
 
     private static func accessibilityLabel(for range: Range) -> String {
@@ -168,93 +309,84 @@ struct ProgressScreen: View {
         }
     }
 
-    private var weeklyChart: some View {
-        chartCard(
-            title: range.title,
-            subtitle: range.subtitle,
-            empty: buckets.allSatisfy { $0.value == 0 },
-            emptyMessage: "Finish a session to start the chart."
-        ) {
-            Chart(buckets) { bucket in
-                BarMark(
-                    x: .value("Period", bucket.label),
-                    y: .value("Sessions", bucket.value)
-                )
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [palette.accentText, palette.accentText.opacity(0.6)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .cornerRadius(4)
-            }
-            .chartYAxis {
-                AxisMarks(position: .leading) { _ in
-                    AxisGridLine().foregroundStyle(palette.border)
-                    AxisValueLabel().foregroundStyle(palette.textSecondary)
+    private var trendCard: some View {
+        let sessions = sessionPoints
+        let weighted = sessions.contains { TrainingStats.sessionVolume($0) > 0 }
+        // Bodyweight-only training has no volume, so lead with reps there.
+        let metric = pickedTrend ?? (weighted || sessions.isEmpty ? .volume : .reps)
+        let values = sessions.map { metric.value($0) }
+        let index = min(max(0, values.count - 1), trendIndex ?? values.count - 1)
+        let empty = values.isEmpty || (metric == .volume && !weighted)
+        let parts = metric.parts(empty ? 0 : values[index], units: model.units)
+        return DashboardCard {
+            ChartHeader(
+                systemImage: "chart.line.uptrend.xyaxis",
+                title: metric.title,
+                value: empty ? "–" : parts.value,
+                unit: empty ? "" : parts.unit,
+                caption: empty ? range.subtitle : Formatters.shortDate(sessions[index].startedAt)
+            )
+            if values.isEmpty {
+                ChartEmpty(message: "No sessions in this period.")
+            } else {
+                if empty {
+                    ChartEmpty(message: "Log a weight with your sets to see volume here.")
+                } else {
+                    TrendLine(
+                        values: values,
+                        selectedIndex: index,
+                        description: "\(metric.title), \(values.count) sessions, latest \(Formatters.joined(metric.parts(values.last ?? 0, units: model.units)))"
+                    ) { trendIndex = $0 }
+                    .padding(.top, Spacing.md)
+                    if let first = sessions.first, let last = sessions.last, sessions.count > 1 {
+                        HStack {
+                            Text(Formatters.shortDate(first.startedAt))
+                            Spacer()
+                            Text(Formatters.shortDate(last.startedAt))
+                        }
+                        .font(FormaFont.bodyFont(11, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                    }
                 }
+                MetricTabs(
+                    items: TrendMetric.allCases.map { option in
+                        let average = sessions.reduce(0) { $0 + option.value($1) } / Double(max(1, sessions.count))
+                        let text = option == .volume && !weighted ? "–" : Formatters.joined(option.parts(average, units: model.units))
+                        return (label: "Avg \(option.rawValue)", value: text)
+                    },
+                    selectedIndex: TrendMetric.allCases.firstIndex(of: metric) ?? 0
+                ) { pickedTrend = TrendMetric.allCases[$0] }
+                .padding(.top, empty ? 0 : Spacing.lg)
             }
-            .chartXAxis {
-                AxisMarks { _ in
-                    AxisValueLabel().foregroundStyle(palette.textSecondary)
-                }
-            }
-            .frame(height: 160)
         }
     }
 
-    private var repsChart: some View {
-        chartCard(
-            title: "Reps per session",
-            subtitle: range.subtitle,
-            empty: sessionPoints.isEmpty,
-            emptyMessage: "Your logged reps will appear here."
-        ) {
-            Chart(sessionPoints) { session in
-                let reps = TrainingStats.sessionReps(session)
-                LineMark(
-                    x: .value("Date", session.startedAt),
-                    y: .value("Reps", reps)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(palette.accentText)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
-                AreaMark(
-                    x: .value("Date", session.startedAt),
-                    y: .value("Reps", reps)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [palette.accentText.opacity(0.22), palette.accentText.opacity(0.02)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                PointMark(
-                    x: .value("Date", session.startedAt),
-                    y: .value("Reps", reps)
-                )
-                .foregroundStyle(palette.accentText)
-                .symbolSize(24)
+    private var sessionsCard: some View {
+        let buckets: [ChartBucket] = range == .year
+            ? TrainingStats.lastMonthsCounts(model.sessions, months: 12, reference: date).map { ChartBucket(label: $0.label, value: $0.value) }
+            : TrainingStats.lastWeeksCounts(model.sessions, weeks: range == .month ? 4 : 13, reference: date).map { ChartBucket(label: $0.label, value: $0.value) }
+        let index = min(buckets.count - 1, bucketIndex ?? buckets.count - 1)
+        let bucket = buckets[index]
+        return DashboardCard {
+            ChartHeader(
+                systemImage: "calendar",
+                title: range.title,
+                value: "\(bucket.value)",
+                unit: bucket.value == 1 ? "session" : "sessions",
+                caption: range == .year ? bucket.label : "Week of \(bucket.label)"
+            )
+            if buckets.allSatisfy({ $0.value == 0 }) {
+                ChartEmpty(message: "No sessions in this period.")
+            } else {
+                RoundedBars(
+                    items: buckets.map { BarItem(label: $0.label, value: Double($0.value), description: "\($0.label), \($0.value) sessions") },
+                    selectedIndex: index
+                ) { bucketIndex = $0 }
+                .padding(.top, Spacing.lg)
             }
-            .chartYAxis {
-                AxisMarks(position: .leading) { _ in
-                    AxisGridLine().foregroundStyle(palette.border)
-                    AxisValueLabel().foregroundStyle(palette.textSecondary)
-                }
-            }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(palette.textSecondary)
-                }
-            }
-            .frame(height: 150)
         }
     }
 
-    @ViewBuilder
     private func chartCard<Content: View>(
         title: String,
         subtitle: String,
@@ -262,45 +394,30 @@ struct ProgressScreen: View {
         emptyMessage: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.md) {
-            HStack(alignment: .firstTextBaseline) {
+        DashboardCard {
+            HStack(spacing: 10) {
+                IconBadge(systemImage: "dumbbell.fill")
                 Text(title)
-                    .font(FormaFont.displayFont(17, weight: .semibold))
+                    .font(FormaFont.displayFont(16, weight: .semibold))
                     .foregroundStyle(palette.text)
-                Spacer()
+                Spacer(minLength: Spacing.sm)
                 Text(subtitle)
-                    .font(FormaFont.bodyFont(11.5, weight: .medium))
+                    .font(FormaFont.bodyFont(12.5))
                     .foregroundStyle(palette.textSecondary)
             }
             if empty {
-                VStack(spacing: 6) {
-                    Image(systemName: "chart.bar")
-                        .font(.system(size: 20))
-                        .foregroundStyle(palette.textSecondary)
-                    Text(emptyMessage)
-                        .font(FormaFont.bodyFont(11.5))
-                        .foregroundStyle(palette.textSecondary)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 120)
+                ChartEmpty(message: emptyMessage)
             } else {
-                content()
+                VStack(spacing: Spacing.md) { content() }
+                    .padding(.top, Spacing.lg)
             }
-        }
-        .padding(Spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
         }
     }
 
     // MARK: - Muscle balance and records
 
     private var muscleBalance: some View {
-        let since = Calendar.current.date(byAdding: .day, value: -range.days, to: Date()) ?? .distantPast
-        let rows = TrainingStats.muscleSets(model.sessions, catalog: model.exercises, since: since)
+        let rows = TrainingStats.muscleSets(model.sessions, catalog: model.exercises, since: since, until: until)
         let top = rows.map(\.sets).max() ?? 1
         return chartCard(
             title: "Muscle balance",
@@ -323,11 +440,9 @@ struct ProgressScreen: View {
         return VStack(alignment: .leading, spacing: Spacing.md) {
             SectionHeader(title: "Personal records")
             if records.isEmpty {
-                FormaEmptyState(
-                    systemImage: "scalemass",
-                    title: "No records yet",
-                    message: "Log a weight with your sets and your heaviest lifts appear here."
-                )
+                DashboardCard {
+                    ChartEmpty(message: "Log a weight with your sets and your heaviest lifts appear here.")
+                }
             } else {
                 GroupCard {
                     ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
@@ -365,21 +480,45 @@ struct ProgressScreen: View {
         .accessibilityElement(children: .combine)
     }
 
+    // MARK: - All time
+
+    private var allTimeSection: some View {
+        let sessions = model.completedSessions
+        let streak = TrainingStats.currentStreak(model.sessions)
+        let reps = sessions.reduce(0) { $0 + TrainingStats.sessionReps($1) }
+        let rows: [(label: String, value: String)] = [
+            ("Workouts", "\(sessions.count)"),
+            ("Time trained", Formatters.joined(Formatters.durationParts(sessions.reduce(0) { $0 + $1.durationSeconds }))),
+            ("Reps logged", reps.formatted(.number.locale(Locale(identifier: "en_US")))),
+            ("Current streak", "\(streak) \(streak == 1 ? "day" : "days")"),
+        ]
+        return VStack(alignment: .leading, spacing: Spacing.md) {
+            SectionHeader(title: "All time")
+            GroupCard {
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { FormaDivider() }
+                    KeyValueRow(label: row.label, value: row.value)
+                        .padding(.vertical, 13)
+                }
+            }
+        }
+    }
+
     // MARK: - Check-ins
 
     private var checkInSection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             SectionHeader(title: "Check-ins", action: (label: "Log check-in", action: { showCheckIn = true }))
-            if let latest = model.latestCheckIn {
-                FormaCard(style: .raised) {
+            DashboardCard {
+                if let latest = model.latestCheckIn {
                     HStack(alignment: .center) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(latest.bodyweightKg.map { Formatters.bodyWeight(kilograms: $0, units: model.units) } ?? "No weight logged")
                                 .font(FormaFont.displayFont(28, weight: .bold))
                                 .foregroundStyle(palette.text)
                             Text(Formatters.longDate(latest.recordedAt))
-                                .font(FormaFont.bodyFont(11))
-                                .foregroundStyle(palette.textTertiary)
+                                .font(FormaFont.bodyFont(11.5))
+                                .foregroundStyle(palette.textSecondary)
                         }
                         Spacer()
                         if let change = weightChange {
@@ -388,8 +527,8 @@ struct ProgressScreen: View {
                                     .font(FormaFont.bodyFont(13, weight: .semibold))
                                     .foregroundStyle(palette.accentText)
                                 Text("since first")
-                                    .font(FormaFont.bodyFont(9.5))
-                                    .foregroundStyle(palette.textTertiary)
+                                    .font(FormaFont.bodyFont(11))
+                                    .foregroundStyle(palette.textSecondary)
                             }
                         }
                     }
@@ -398,19 +537,14 @@ struct ProgressScreen: View {
                             .font(FormaFont.bodyFont(12.5))
                             .foregroundStyle(palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                            .padding(.top, Spacing.sm)
                     }
+                    if weightRecords.count >= 2 {
+                        checkInChart
+                    }
+                } else {
+                    ChartEmpty(message: "Log bodyweight and a short note whenever you want a reference point. This is optional.")
                 }
-                if weightRecords.count >= 2 {
-                    checkInChart
-                }
-            } else {
-                FormaEmptyState(
-                    systemImage: "scalemass",
-                    title: "No check-ins yet",
-                    message: "Log bodyweight and a short note whenever you want a reference point. This is optional.",
-                    actionTitle: "Log check-in",
-                    action: { showCheckIn = true }
-                )
             }
         }
     }
@@ -429,71 +563,40 @@ struct ProgressScreen: View {
     }
 
     private var checkInChart: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            HStack {
-                Text("Bodyweight")
-                    .font(FormaFont.displayFont(16, weight: .semibold))
-                    .foregroundStyle(palette.text)
-                Spacer()
-                Text(model.units.abbreviation.uppercased())
-                    .font(FormaFont.bodyFont(9.5, weight: .semibold))
-                    .tracking(1)
-                    .foregroundStyle(palette.textTertiary)
-            }
-            Chart(weightRecords.suffix(12)) { record in
-                let value: Double = {
-                    guard let kg = record.bodyweightKg else { return 0 }
-                    return model.units == .kg ? kg : kg * 2.2046226218
-                }()
-                LineMark(
-                    x: .value("Date", record.recordedAt),
-                    y: .value("Weight", value)
-                )
-                .interpolationMethod(.monotone)
-                .foregroundStyle(palette.accentText)
-                PointMark(
-                    x: .value("Date", record.recordedAt),
-                    y: .value("Weight", value)
-                )
-                .foregroundStyle(palette.accentText)
-                .symbolSize(22)
-            }
-            .chartYScale(domain: .automatic(includesZero: false))
-            .chartYAxis {
-                AxisMarks(position: .leading) { _ in
-                    AxisGridLine().foregroundStyle(palette.border)
-                    AxisValueLabel().foregroundStyle(palette.textTertiary)
-                }
-            }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 3)) { _ in
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated)).foregroundStyle(palette.textTertiary)
-                }
-            }
-            .frame(height: 130)
+        let recent = Array(weightRecords.suffix(12))
+        let index = min(recent.count - 1, weightIndex ?? recent.count - 1)
+        let record = recent[index]
+        return VStack(alignment: .leading, spacing: 0) {
+            TrendLine(
+                values: recent.map { $0.bodyweightKg ?? 0 },
+                selectedIndex: index,
+                description: "Bodyweight, \(recent.count) check-ins",
+                includeZero: false
+            ) { weightIndex = $0 }
+            Text("\(Formatters.shortDate(record.recordedAt)): \(Formatters.bodyWeight(kilograms: record.bodyweightKg, units: model.units))")
+                .font(FormaFont.bodyFont(12, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
         }
-        .padding(Spacing.lg)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: Radius.lg, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.lg, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
-        }
+        .padding(.top, Spacing.lg)
     }
 
     // MARK: - History
 
     private var historySection: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
-            SectionHeader(title: "Session history")
+            SectionHeader(
+                title: "Session history",
+                action: model.completedSessions.count > Self.historyPreview
+                    ? (label: showAllHistory ? "Show less" : "Show all", action: { showAllHistory.toggle() })
+                    : nil
+            )
             if model.completedSessions.isEmpty {
-                FormaEmptyState(
-                    systemImage: "calendar",
-                    title: "Nothing logged",
-                    message: "Completed workouts appear here with the sets you actually recorded."
-                )
+                DashboardCard {
+                    ChartEmpty(message: "Completed workouts appear here with the sets you recorded.")
+                }
             } else {
                 VStack(spacing: Spacing.sm) {
-                    ForEach(model.completedSessions) { session in
+                    ForEach(model.completedSessions.prefix(showAllHistory ? .max : Self.historyPreview)) { session in
                         NavigationLink {
                             SessionDetailView(session: session)
                         } label: {

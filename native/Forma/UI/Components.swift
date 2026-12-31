@@ -64,13 +64,12 @@ struct FormaTabBar: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
-                    .foregroundStyle(active ? palette.accentText : palette.textSecondary)
+                    .foregroundStyle(active ? palette.accentInk : palette.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background {
                         if active {
                             Capsule()
-                                .fill(palette.accentSoft)
-                                .overlay { Capsule().strokeBorder(palette.accentBorder, lineWidth: 1) }
+                                .fill(palette.accent)
                                 .matchedGeometryEffect(id: "tab", in: indicator)
                         }
                     }
@@ -82,13 +81,20 @@ struct FormaTabBar: View {
             }
         }
         .padding(6)
-        .frame(height: 68)
+        .frame(height: DashboardSpec.tabBarHeight)
         .background(palette.surfaceRaised, in: Capsule())
         .overlay { Capsule().strokeBorder(palette.borderStrong, lineWidth: 1) }
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
         .padding(.horizontal, Spacing.lg)
         .padding(.vertical, Spacing.sm)
         .frame(maxWidth: 620)
+        .frame(maxWidth: .infinity)
+        // Content scrolls behind the bar, so fade it out towards the screen edge.
+        .background {
+            LinearGradient(colors: [palette.backgroundAlt.opacity(0), palette.backgroundAlt], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .allowsHitTesting(false)
+        }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
