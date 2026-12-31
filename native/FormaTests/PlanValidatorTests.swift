@@ -253,4 +253,29 @@ final class TrainingAnalyticsTests: XCTestCase {
     func testSetsWithoutWeightProduceNoRecord() {
         XCTAssertTrue(TrainingStats.personalRecords([session("a", daysAgo: 0, weights: [nil])]).isEmpty)
     }
+
+    func testWeekActivityAddsUpWhatWasLoggedEachDay() {
+        let reference = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let sessions = [
+            session("a", daysAgo: 0, weights: [50, 40]),
+            session("b", daysAgo: 0, weights: [nil]),
+            session("c", daysAgo: 14, weights: [50]),
+        ]
+        let week = TrainingStats.weekActivity(sessions, containing: reference)
+        XCTAssertEqual(week.count, 7)
+        let day = week.first { Calendar.current.isDate($0.date, inSameDayAs: reference) }
+        XCTAssertEqual(day?.workouts, 2)
+        XCTAssertEqual(day?.sets, 3)
+        XCTAssertEqual(day?.volumeKg, 720)
+        XCTAssertEqual(TrainingStats.total(week).seconds, 7200)
+    }
+
+    func testMetricPartsFormatLikeAndroid() {
+        XCTAssertEqual(Formatters.joined(Formatters.durationParts(0)), "0 min")
+        XCTAssertEqual(Formatters.joined(Formatters.durationParts(20)), "<1 min")
+        XCTAssertEqual(Formatters.joined(Formatters.durationParts(2700)), "45 min")
+        XCTAssertEqual(Formatters.joined(Formatters.durationParts(5100)), "1h 25m")
+        XCTAssertEqual(Formatters.joined(Formatters.volumeParts(kilograms: 3450, units: .kg)), "3,450 kg")
+        XCTAssertEqual(Formatters.joined(Formatters.volumeParts(kilograms: 100, units: .lb)), "220 lb")
+    }
 }

@@ -83,13 +83,6 @@ object Formatters {
         FormaDate.localDateTime(epochMillis)
             .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
 
-    fun greeting(hour: Int = LocalDateTime.now().hour): String = when {
-        hour < 5 -> "Late session"
-        hour < 12 -> "Good morning"
-        hour < 17 -> "Good afternoon"
-        else -> "Good evening"
-    }
-
     fun timeOfDay(value: String): String {
         val parts = value.split(":")
         if (parts.size != 2) return value
@@ -126,6 +119,21 @@ object Formatters {
         return if (rounded == Math.floor(rounded)) "${rounded.toInt()} lb"
         else String.format(Locale.US, "%.1f lb", rounded)
     }
+
+    /** A value and its unit, set at different sizes on metric cards. */
+    fun durationParts(seconds: Int): Pair<String, String> {
+        val minutes = Math.round(seconds / 60.0).toInt()
+        if (seconds in 1..59) return "<1" to "min"
+        if (minutes < 60) return "$minutes" to "min"
+        return "${minutes / 60}h ${minutes % 60}m" to ""
+    }
+
+    fun volumeParts(kilograms: Double, units: UnitSystem): Pair<String, String> {
+        val value = if (units == UnitSystem.KG) kilograms else kilograms * 2.2046226218
+        return String.format(Locale.US, "%,d", Math.round(value)) to units.abbreviation
+    }
+
+    fun joined(parts: Pair<String, String>): String = "${parts.first} ${parts.second}".trim()
 
     fun bodyWeight(kilograms: Double?, units: UnitSystem): String {
         if (kilograms == null || kilograms <= 0) return "—"

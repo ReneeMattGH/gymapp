@@ -57,13 +57,50 @@ object TrainingStats {
         }
     }
 
+    /** What was actually logged on one calendar day. */
+    data class DayActivity(
+        val date: LocalDate,
+        val workouts: Int = 0,
+        val seconds: Int = 0,
+        val sets: Int = 0,
+        val reps: Int = 0,
+        val volumeKg: Double = 0.0,
+    ) {
+        operator fun plus(other: DayActivity) = copy(
+            workouts = workouts + other.workouts,
+            seconds = seconds + other.seconds,
+            sets = sets + other.sets,
+            reps = reps + other.reps,
+            volumeKg = volumeKg + other.volumeKg,
+        )
+    }
+
+    /** Weight times reps over every set logged with a weight. */
+    fun sessionVolume(session: WorkoutSession): Double = session.sets.sumOf { (it.weightKg ?: 0.0) * it.reps }
+
+    /** One entry per day, oldest first, including days without training. */
+    fun activity(sessions: List<WorkoutSession>, from: LocalDate, days: Int): List<DayActivity> {
+        val byDay = completedSessions(sessions).groupBy { FormaDate.date(it.startedAt) }
+        return (0 until days).map { offset ->
+            val date = from.plusDays(offset.toLong())
+            byDay[date].orEmpty().fold(DayActivity(date)) { total, session ->
+                total + DayActivity(date, 1, session.durationSeconds, session.sets.size, sessionReps(session), sessionVolume(session))
+            }
+        }
+    }
+
+    fun weekActivity(sessions: List<WorkoutSession>, containing: LocalDate): List<DayActivity> =
+        activity(sessions, startOfWeek(containing), 7)
+
+    fun total(days: List<DayActivity>): DayActivity = days.reduce { a, b -> a + b }
+
     data class MuscleSets(val group: MuscleGroup, val sets: Int)
 
-    /** Logged working sets per primary muscle group for sessions started at or after [since]. */
-    fun muscleSets(sessions: List<WorkoutSession>, catalog: List<Exercise>, since: Long): List<MuscleSets> {
+    /** Logged working sets per primary muscle group for sessions started from [since] and before [until]. */
+    fun muscleSets(sessions: List<WorkoutSession>, catalog: List<Exercise>, since: Long, until: Long = Long.MAX_VALUE): List<MuscleSets> {
         val byId = catalog.associateBy { it.id }
         return completedSessions(sessions)
-            .filter { it.startedAt >= since }
+            .filter { it.startedAt >= since && it.startedAt < until }
             .flatMap { it.sets }
             .filter { !it.isWarmupSet }
             .flatMap { byId[it.exerciseId]?.primaryGroups?.distinct().orEmpty() }

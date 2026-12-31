@@ -157,4 +157,34 @@ class TrainingStatsTest {
     fun `sets without a weight produce no record`() {
         assertEquals(emptyList<TrainingStats.PersonalRecord>(), TrainingStats.personalRecords(listOf(weighted("a", reference, null))))
     }
+
+    @Test
+    fun `week activity adds up what was logged each day`() {
+        val start = TrainingStats.startOfWeek(reference)
+        val week = TrainingStats.weekActivity(
+            listOf(
+                weighted("a", start, 50.0, 40.0),
+                weighted("b", start, null),
+                session("c", start.plusDays(6), reps = listOf(10)),
+                session("d", start.plusDays(7), reps = listOf(10)),
+                session("e", start.plusDays(1), status = SessionStatus.ACTIVE),
+            ),
+            containing = reference,
+        )
+        assertEquals(7, week.size)
+        assertEquals(listOf(2, 0, 0, 0, 0, 0, 1), week.map { it.workouts })
+        assertEquals(3, week[0].sets)
+        assertEquals(720.0, week[0].volumeKg, 0.0)
+        assertEquals(3 * 3600, TrainingStats.total(week).seconds)
+    }
+
+    @Test
+    fun `metric parts format like iOS`() {
+        assertEquals("0" to "min", com.gymapp.android.core.Formatters.durationParts(0))
+        assertEquals("<1" to "min", com.gymapp.android.core.Formatters.durationParts(20))
+        assertEquals("45" to "min", com.gymapp.android.core.Formatters.durationParts(2700))
+        assertEquals("1h 25m" to "", com.gymapp.android.core.Formatters.durationParts(5100))
+        assertEquals("3,450" to "kg", com.gymapp.android.core.Formatters.volumeParts(3450.0, UnitSystem.KG))
+        assertEquals("220" to "lb", com.gymapp.android.core.Formatters.volumeParts(100.0, UnitSystem.LB))
+    }
 }

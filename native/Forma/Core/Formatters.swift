@@ -109,14 +109,6 @@ enum Formatters {
         date.formatted(date: .omitted, time: .shortened)
     }
 
-    static func greeting(_ date: Date = Date()) -> String {
-        let hour = Calendar.current.component(.hour, from: date)
-        if hour < 5 { return "Late session" }
-        if hour < 12 { return "Good morning" }
-        if hour < 17 { return "Good afternoon" }
-        return "Good evening"
-    }
-
     static func timeOfDay(_ value: String) -> String {
         let parts = value.split(separator: ":")
         guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return value }
@@ -152,6 +144,28 @@ enum Formatters {
         let pounds = kilograms * 2.2046226218
         let rounded = (pounds * 10).rounded() / 10
         return rounded == rounded.rounded() ? "\(Int(rounded)) lb" : String(format: "%.1f lb", rounded)
+    }
+
+    /// A value and its unit, set at different sizes on metric cards.
+    static func durationParts(_ seconds: Int) -> (value: String, unit: String) {
+        let minutes = Int((Double(seconds) / 60).rounded())
+        if (1..<60).contains(seconds) { return ("<1", "min") }
+        if minutes < 60 { return ("\(minutes)", "min") }
+        return ("\(minutes / 60)h \(minutes % 60)m", "")
+    }
+
+    static func volumeParts(kilograms: Double, units: UnitSystem) -> (value: String, unit: String) {
+        let value = units == .kg ? kilograms : kilograms * 2.2046226218
+        let formatter = NumberFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        formatter.roundingMode = .halfUp
+        return (formatter.string(from: NSNumber(value: value)) ?? "\(Int(value.rounded()))", units.abbreviation)
+    }
+
+    static func joined(_ parts: (value: String, unit: String)) -> String {
+        parts.unit.isEmpty ? parts.value : "\(parts.value) \(parts.unit)"
     }
 
     static func bodyWeight(kilograms: Double?, units: UnitSystem) -> String {
@@ -224,17 +238,72 @@ enum TrainingStats {
         }
     }
 
+    /// What was actually logged on one calendar day.
+    struct DayActivity: Identifiable, Equatable {
+        let date: Date
+        var workouts = 0
+        var seconds = 0
+        var sets = 0
+        var reps = 0
+        var volumeKg = 0.0
+        var id: Date { date }
+
+        static func + (a: DayActivity, b: DayActivity) -> DayActivity {
+            DayActivity(
+                date: a.date,
+                workouts: a.workouts + b.workouts,
+                seconds: a.seconds + b.seconds,
+                sets: a.sets + b.sets,
+                reps: a.reps + b.reps,
+                volumeKg: a.volumeKg + b.volumeKg
+            )
+        }
+    }
+
+    /// Weight times reps over every set logged with a weight.
+    static func sessionVolume(_ session: WorkoutSession) -> Double {
+        session.sets.reduce(0) { $0 + ($1.weightKg ?? 0) * Double($1.reps) }
+    }
+
+    /// One entry per day, oldest first, including days without training.
+    static func activity(_ sessions: [WorkoutSession], from start: Date, days: Int, calendar: Calendar = .current) -> [DayActivity] {
+        let byDay = Dictionary(grouping: completedSessions(sessions)) { calendar.startOfDay(for: $0.startedAt) }
+        let first = calendar.startOfDay(for: start)
+        return (0..<days).map { offset in
+            let moved = calendar.date(byAdding: .day, value: offset, to: first) ?? first
+            let date = calendar.startOfDay(for: moved)
+            return (byDay[date] ?? []).reduce(DayActivity(date: date)) { total, session in
+                total + DayActivity(
+                    date: date,
+                    workouts: 1,
+                    seconds: session.durationSeconds,
+                    sets: session.sets.count,
+                    reps: sessionReps(session),
+                    volumeKg: sessionVolume(session)
+                )
+            }
+        }
+    }
+
+    static func weekActivity(_ sessions: [WorkoutSession], containing date: Date, calendar: Calendar = .current) -> [DayActivity] {
+        activity(sessions, from: startOfWeek(date, calendar: calendar), days: 7, calendar: calendar)
+    }
+
+    static func total(_ days: [DayActivity]) -> DayActivity {
+        days.dropFirst().reduce(days.first ?? DayActivity(date: Date())) { $0 + $1 }
+    }
+
     struct MuscleSets: Identifiable, Equatable {
         let group: MuscleGroup
         let sets: Int
         var id: String { group.rawValue }
     }
 
-    /// Logged working sets per primary muscle group for sessions started at or after `since`.
-    static func muscleSets(_ sessions: [WorkoutSession], catalog: [Exercise], since: Date) -> [MuscleSets] {
+    /// Logged working sets per primary muscle group for sessions started from `since` and before `until`.
+    static func muscleSets(_ sessions: [WorkoutSession], catalog: [Exercise], since: Date, until: Date = .distantFuture) -> [MuscleSets] {
         let byID = Dictionary(catalog.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var counts: [MuscleGroup: Int] = [:]
-        for session in completedSessions(sessions) where session.startedAt >= since {
+        for session in completedSessions(sessions) where session.startedAt >= since && session.startedAt < until {
             for set in session.sets where !set.isWarmupSet {
                 for group in byID[set.exerciseId]?.primaryGroups ?? [] {
                     counts[group, default: 0] += 1
