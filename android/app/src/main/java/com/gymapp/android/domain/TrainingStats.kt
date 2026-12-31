@@ -92,6 +92,18 @@ object TrainingStats {
     fun weekActivity(sessions: List<WorkoutSession>, containing: LocalDate): List<DayActivity> =
         activity(sessions, startOfWeek(containing), 7)
 
+    /**
+     * This week so far minus the same number of days of last week, in seconds.
+     * Null when last week had no training, because there is nothing to compare with.
+     */
+    fun secondsAheadOfLastWeek(sessions: List<WorkoutSession>, today: LocalDate): Int? {
+        val start = startOfWeek(today)
+        val elapsed = java.time.temporal.ChronoUnit.DAYS.between(start, today).toInt() + 1
+        val lastWeek = activity(sessions, start.minusDays(7), 7)
+        if (total(lastWeek).workouts == 0) return null
+        return total(activity(sessions, start, elapsed)).seconds - total(lastWeek.take(elapsed)).seconds
+    }
+
     fun total(days: List<DayActivity>): DayActivity = days.reduce { a, b -> a + b }
 
     data class MuscleSets(val group: MuscleGroup, val sets: Int)

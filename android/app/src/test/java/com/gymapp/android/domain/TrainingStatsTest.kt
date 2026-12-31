@@ -187,4 +187,15 @@ class TrainingStatsTest {
         assertEquals("3,450" to "kg", com.gymapp.android.core.Formatters.volumeParts(3450.0, UnitSystem.KG))
         assertEquals("220" to "lb", com.gymapp.android.core.Formatters.volumeParts(100.0, UnitSystem.LB))
     }
+
+    @Test
+    fun `week comparison uses the same number of days of last week`() {
+        val start = TrainingStats.startOfWeek(reference)
+        val today = start.plusDays(2)
+        val lastWeek = listOf(session("a", start.minusDays(7)), session("late", start.minusDays(2)))
+        val thisWeek = listOf(session("b", start), session("c", today))
+        assertEquals(3600, TrainingStats.secondsAheadOfLastWeek(lastWeek + thisWeek, today))
+        assertEquals(-3600, TrainingStats.secondsAheadOfLastWeek(lastWeek, today))
+        assertEquals(null, TrainingStats.secondsAheadOfLastWeek(thisWeek, today))
+    }
 }

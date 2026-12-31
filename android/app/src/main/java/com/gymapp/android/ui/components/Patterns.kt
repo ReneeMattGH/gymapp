@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,9 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
@@ -124,30 +120,6 @@ fun GroupCard(content: @Composable () -> Unit) {
             .border(1.dp, colors.border, RoundedCornerShape(Radius.lg))
             .padding(horizontal = Spacing.md, vertical = Spacing.xs),
     ) { content() }
-}
-
-@Composable
-fun BarRow(label: String, value: String, fraction: Float) {
-    val colors = FormaTheme.colors
-    var target by remember { mutableStateOf(0f) }
-    LaunchedEffect(fraction) { target = fraction.coerceIn(0f, 1f) }
-    val width by animateFloatAsState(target, tween(500), label = "bar")
-    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            Text(
-                label,
-                style = bodyFont(13f, FontWeight.Medium),
-                color = colors.text,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(value, style = bodyFont(12f), color = colors.textSecondary)
-        }
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(colors.surfaceRaised)) {
-            Box(Modifier.fillMaxWidth(width).fillMaxHeight().clip(CircleShape).background(colors.accentText))
-        }
-    }
 }
 
 /** Up to two muscle groups that get extra weekly work. */

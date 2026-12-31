@@ -3,7 +3,6 @@ package com.gymapp.android.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,39 +47,41 @@ import com.gymapp.android.domain.WorkoutSession
 import com.gymapp.android.store.FormaUiState
 import com.gymapp.android.store.FormaViewModel
 import com.gymapp.android.ui.components.BarItem
-import com.gymapp.android.ui.components.BarRow
 import com.gymapp.android.ui.components.CardStyle
 import com.gymapp.android.ui.components.ChartEmpty
 import com.gymapp.android.ui.components.ChartHeader
 import com.gymapp.android.ui.components.DashboardCard
+import com.gymapp.android.ui.components.DashboardScroll
 import com.gymapp.android.ui.components.DashboardSpec
+import com.gymapp.android.ui.components.DashboardType
 import com.gymapp.android.ui.components.DateStrip
+import com.gymapp.android.ui.components.ElhaGlyph
+import com.gymapp.android.ui.components.ElhaIcon
 import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaCard
-import com.gymapp.android.ui.components.FormaDivider
 import com.gymapp.android.ui.components.FormaEmptyState
-import com.gymapp.android.ui.components.FormaIcon
 import com.gymapp.android.ui.components.FormaTextEditor
 import com.gymapp.android.ui.components.FormaTextField
-import com.gymapp.android.ui.components.GroupCard
-import com.gymapp.android.ui.components.IconBadge
 import com.gymapp.android.ui.components.KeyValueRow
 import com.gymapp.android.ui.components.MetricCard
 import com.gymapp.android.ui.components.MetricTabs
 import com.gymapp.android.ui.components.NoticeBanner
 import com.gymapp.android.ui.components.Overline
 import com.gymapp.android.ui.components.PageHeading
+import com.gymapp.android.ui.components.PlateStacks
 import com.gymapp.android.ui.components.PrimaryButton
+import com.gymapp.android.ui.components.RangeTabs
 import com.gymapp.android.ui.components.RoundedBars
 import com.gymapp.android.ui.components.SectionHeader
-import com.gymapp.android.ui.components.SegmentedControl
+import com.gymapp.android.ui.components.SectionTitle
+import com.gymapp.android.ui.components.ShareRow
 import com.gymapp.android.ui.components.SheetHeading
 import com.gymapp.android.ui.components.StatTile
 import com.gymapp.android.ui.components.SubScreenHeader
 import com.gymapp.android.ui.components.TrendLine
+import com.gymapp.android.ui.components.ValueText
 import com.gymapp.android.ui.components.cardEntrance
 import com.gymapp.android.ui.components.formaClickable
-import com.gymapp.android.ui.components.tabBarClearance
 import com.gymapp.android.ui.theme.FormaTheme
 import com.gymapp.android.ui.theme.Radius
 import com.gymapp.android.ui.theme.Spacing
@@ -124,10 +124,10 @@ private enum class RangeOption(val label: String) {
 
 private data class ChartBucket(val label: String, val value: Int)
 
-private enum class DayMetric(val label: String, val icon: String) {
-    TIME("Time", "timer"),
-    SETS("Sets", "square.stack.3d.up"),
-    VOLUME("Volume", "scalemass");
+private enum class DayMetric(val label: String) {
+    TIME("Time"),
+    SETS("Sets"),
+    VOLUME("Volume");
 
     fun value(day: TrainingStats.DayActivity): Double = when (this) {
         TIME -> day.seconds.toDouble()
@@ -185,43 +185,34 @@ fun ProgressScreen(
     val week = remember(state.sessions, date) { TrainingStats.weekActivity(state.sessions, date) }
     val day = week.first { it.date == date }
     val weekTotal = TrainingStats.total(week)
-    val weekWord = if (week.any { it.date == today }) "this week" else "that week"
+    // What a normal training day looks like over the four weeks up to the selected date.
+    val trainingDays = remember(state.sessions, date) {
+        TrainingStats.activity(state.sessions, date.minusDays(27), 28).filter { it.workouts > 0 }
+    }
     val until = FormaDate.epoch(date.plusDays(1))
     val since = FormaDate.epoch(date.minusDays(range.days - 1L))
     val sessionPoints = remember(state.sessions, since, until) {
         state.completedSessions.filter { it.startedAt in since until until }.sortedBy { it.startedAt }.takeLast(40)
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(top = Spacing.md, bottom = tabBarClearance()),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xl),
-    ) {
-        Row(Modifier.padding(horizontal = Spacing.xl).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Progress",
-                style = displayFont(30f, FontWeight.Bold),
-                color = colors.text,
-                modifier = Modifier.weight(1f).semantics { heading() },
-            )
+    DashboardScroll(Spacing.xl) {
+        Row(Modifier.padding(horizontal = Spacing.xl).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Progress", style = DashboardType.page, color = colors.text, modifier = Modifier.weight(1f).semantics { heading() })
             if (date != today) {
                 Text(
                     "Today",
-                    style = bodyFont(13f, FontWeight.SemiBold),
-                    color = colors.accentText,
+                    style = DashboardType.label,
+                    color = colors.text,
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.accentSoft)
                         .formaClickable { date = today }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                        .clip(CircleShape)
+                        .border(1.dp, colors.borderStrong, CircleShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             } else {
                 Text(
                     date.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
-                    style = bodyFont(13f, FontWeight.Medium),
+                    style = DashboardType.label,
                     color = colors.textSecondary,
                 )
             }
@@ -230,49 +221,50 @@ fun ProgressScreen(
         DateStrip(days = days, selected = date, trained = trained, onSelect = { date = it })
 
         Column(Modifier.padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(DashboardSpec.section)) {
-            Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
-                Text(
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                val sessionsThatDay = TrainingStats.sessionsOnDay(state.sessions, date)
+                SectionTitle(
                     if (date == today) "Today" else Formatters.longDate(date),
-                    style = displayFont(18f, FontWeight.SemiBold),
-                    color = colors.text,
+                    trailing = if (sessionsThatDay.isEmpty()) "No session" else null,
                 )
                 Row(Modifier.cardEntrance(0), horizontalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
+                    val index = week.indexOf(day)
                     val time = Formatters.durationParts(day.seconds)
+                    val usual = averages(trainingDays, state.units)
                     MetricCard(
-                        "Duration", "timer", time.first, time.second,
-                        "${Formatters.joined(Formatters.durationParts(weekTotal.seconds))} $weekWord", Modifier.weight(1f),
+                        "Duration", ElhaIcon.TIMER, time.first, time.second, usual?.let { "Usually ${it.first}" } ?: "No average yet",
+                        Modifier.weight(1f), week.map { it.seconds.toDouble() }, index,
                     )
                     val volume = Formatters.volumeParts(day.volumeKg, state.units)
                     MetricCard(
-                        "Volume", "scalemass", volume.first, volume.second,
-                        "${Formatters.joined(Formatters.volumeParts(weekTotal.volumeKg, state.units))} $weekWord", Modifier.weight(1f),
+                        "Volume", ElhaIcon.VOLUME, volume.first, volume.second, usual?.let { "Usually ${it.second}" } ?: "No average yet",
+                        Modifier.weight(1f), week.map { it.volumeKg }, index,
                     )
                 }
-                Box(Modifier.cardEntrance(1)) {
-                    WeekCard(
-                        week = week,
-                        total = weekTotal,
-                        selected = date,
-                        today = today,
-                        metric = dayMetric,
-                        units = state.units,
-                        hasHistory = trained.isNotEmpty(),
-                        onMetric = { dayMetric = it },
-                        onSelect = { date = it },
-                    )
-                }
-                TrainingStats.sessionsOnDay(state.sessions, date).forEach { session ->
-                    SessionRow(session.title, TrainingStats.sessionSubtitle(session)) { onOpenSession(session.id) }
-                }
+                if (sessionsThatDay.isNotEmpty()) SessionList(sessionsThatDay, onOpenSession)
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(DashboardSpec.gap)) {
-                Text(
-                    if (date == today) "Trends" else "Trends to ${Formatters.shortDate(date)}",
-                    style = displayFont(18f, FontWeight.SemiBold),
-                    color = colors.text,
+            Column(Modifier.cardEntrance(1), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle(
+                    if (week.any { it.date == today }) "This week" else "That week",
+                    trailing = "${Formatters.shortDate(week.first().date)} – ${Formatters.shortDate(week.last().date)}",
                 )
-                SegmentedControl(
+                WeekCard(
+                    week = week,
+                    total = weekTotal,
+                    selected = date,
+                    today = today,
+                    metric = dayMetric,
+                    units = state.units,
+                    hasHistory = trained.isNotEmpty(),
+                    onMetric = { dayMetric = it },
+                    onSelect = { date = it },
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                SectionTitle(if (date == today) "Trends" else "Trends to ${Formatters.shortDate(date)}")
+                RangeTabs(
                     options = RangeOption.entries.map { it.label },
                     selectedIndex = range.ordinal,
                     onSelect = { range = RangeOption.entries[it] },
@@ -289,22 +281,20 @@ fun ProgressScreen(
 
             CheckIns(state = state, onLog = { showCheckIn = true })
 
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 val extra = state.completedSessions.size > HISTORY_PREVIEW
-                SectionHeader(
-                    title = "Session history",
+                SectionTitle(
+                    "Session history",
                     actionLabel = if (extra) (if (showAllHistory) "Show less" else "Show all") else null,
                     onAction = { showAllHistory = !showAllHistory },
                 )
                 if (state.completedSessions.isEmpty()) {
-                    DashboardCard { ChartEmpty("Completed workouts appear here with the sets you recorded.") }
+                    DashboardCard { ChartEmpty("Every workout you finish is kept here.", ElhaIcon.CALENDAR) }
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        val shown = if (showAllHistory) state.completedSessions else state.completedSessions.take(HISTORY_PREVIEW)
-                        shown.forEach { session ->
-                            HistoryRow(session = session, onClick = { onOpenSession(session.id) })
-                        }
-                    }
+                    SessionList(
+                        if (showAllHistory) state.completedSessions else state.completedSessions.take(HISTORY_PREVIEW),
+                        onOpenSession,
+                    )
                 }
             }
         }
@@ -324,6 +314,13 @@ fun ProgressScreen(
     }
 }
 
+private fun averages(days: List<TrainingStats.DayActivity>, units: UnitSystem): Pair<String, String>? {
+    if (days.isEmpty()) return null
+    val total = TrainingStats.total(days)
+    return Formatters.joined(Formatters.durationParts(total.seconds / days.size)) to
+        Formatters.joined(Formatters.volumeParts(total.volumeKg / days.size, units))
+}
+
 /** The week around the selected date. Picking a bar moves the date. */
 @Composable
 private fun WeekCard(
@@ -337,32 +334,22 @@ private fun WeekCard(
     onMetric: (DayMetric) -> Unit,
     onSelect: (LocalDate) -> Unit,
 ) {
-    val index = week.indexOfFirst { it.date == selected }
-    val parts = metric.parts(metric.value(week[index]), units)
     DashboardCard {
-        ChartHeader(
-            icon = "chart.bar",
-            title = "Activity",
-            value = parts.first,
-            unit = parts.second,
-            caption = "${Formatters.shortDate(week.first().date)} – ${Formatters.shortDate(week.last().date)}",
-        )
         if (!hasHistory) {
             ChartEmpty("Finish a workout to start this chart.")
-        } else {
-            Spacer(Modifier.height(Spacing.lg))
-            RoundedBars(
-                items = weekBars(week, today) { metric.value(it) },
-                selectedIndex = index,
-                onSelect = { onSelect(week[it].date) },
-            )
-            Spacer(Modifier.height(Spacing.lg))
-            MetricTabs(
-                items = DayMetric.entries.map { it.label to Formatters.joined(it.parts(it.value(total), units)) },
-                selectedIndex = metric.ordinal,
-                onSelect = { onMetric(DayMetric.entries[it]) },
-            )
+            return@DashboardCard
         }
+        RoundedBars(
+            items = weekBars(week, today, metric::value) { Formatters.joined(metric.parts(metric.value(it), units)) },
+            selectedIndex = week.indexOfFirst { it.date == selected },
+            onSelect = { onSelect(week[it].date) },
+        )
+        Spacer(Modifier.height(Spacing.xl))
+        MetricTabs(
+            items = DayMetric.entries.map { it.label to Formatters.joined(it.parts(it.value(total), units)) },
+            selectedIndex = metric.ordinal,
+            onSelect = { onMetric(DayMetric.entries[it]) },
+        )
     }
 }
 
@@ -377,48 +364,49 @@ private fun TrendCard(sessions: List<WorkoutSession>, units: UnitSystem, subtitl
     val empty = values.isEmpty() || (metric == TrendMetric.VOLUME && !weighted)
     val parts = metric.parts(values.getOrElse(index) { 0.0 }, units)
     DashboardCard {
+        if (values.isEmpty()) {
+            ChartEmpty("No sessions in this period.")
+            return@DashboardCard
+        }
         ChartHeader(
-            icon = "chart.line.uptrend.xyaxis",
             title = metric.title,
             value = if (empty) "–" else parts.first,
             unit = if (empty) "" else parts.second,
-            caption = if (empty) subtitle else Formatters.shortDate(FormaDate.date(sessions[index].startedAt)),
+            caption = "",
+            trailing = if (empty) subtitle else Formatters.shortDate(FormaDate.date(sessions[index].startedAt)),
         )
-        if (values.isEmpty()) {
-            ChartEmpty("No sessions in this period.")
+        Spacer(Modifier.height(Spacing.md))
+        if (empty) {
+            ChartEmpty("Log a weight with your sets to see volume here.", ElhaIcon.VOLUME)
         } else {
-            if (empty) {
-                ChartEmpty("Log a weight with your sets to see volume here.")
-            } else {
-                Spacer(Modifier.height(Spacing.md))
-                TrendLine(
-                    values = values,
-                    selectedIndex = index,
-                    description = "${metric.title}, ${values.size} sessions, latest ${Formatters.joined(metric.parts(values.last(), units))}",
-                    onSelect = { index = it },
-                )
-                if (values.size > 1) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        listOf(sessions.first(), sessions.last()).forEach {
-                            Text(
-                                Formatters.shortDate(FormaDate.date(it.startedAt)),
-                                style = bodyFont(11f, FontWeight.Medium),
-                                color = FormaTheme.colors.textSecondary,
-                            )
-                        }
+            TrendLine(
+                values = values,
+                selectedIndex = index,
+                description = "${metric.title}, ${values.size} sessions, latest ${Formatters.joined(metric.parts(values.last(), units))}",
+                format = { metric.parts(it, units).first },
+                onSelect = { index = it },
+            )
+            if (values.size > 1) {
+                Row(Modifier.fillMaxWidth().padding(top = 2.dp, end = 44.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf(sessions.first(), sessions.last()).forEach {
+                        Text(
+                            Formatters.shortDate(FormaDate.date(it.startedAt)),
+                            style = DashboardType.axis,
+                            color = FormaTheme.colors.textSecondary,
+                        )
                     }
                 }
-                Spacer(Modifier.height(Spacing.lg))
             }
-            MetricTabs(
-                items = TrendMetric.entries.map { option ->
-                    "Avg ${option.label.lowercase()}" to if (option == TrendMetric.VOLUME && !weighted) "–"
-                    else Formatters.joined(option.parts(sessions.map(option::value).average(), units))
-                },
-                selectedIndex = metric.ordinal,
-                onSelect = { picked = TrendMetric.entries[it] },
-            )
         }
+        Spacer(Modifier.height(Spacing.xl))
+        MetricTabs(
+            items = TrendMetric.entries.map { option ->
+                "Avg ${option.label.lowercase()}" to if (option == TrendMetric.VOLUME && !weighted) "–"
+                else Formatters.joined(option.parts(sessions.map(option::value).average(), units))
+            },
+            selectedIndex = metric.ordinal,
+            onSelect = { picked = TrendMetric.entries[it] },
+        )
     }
 }
 
@@ -434,24 +422,25 @@ private fun SessionsCard(state: FormaUiState, range: RangeOption, reference: Loc
     }
     var index by remember(buckets) { mutableStateOf(buckets.lastIndex) }
     val count = buckets[index].value
-    val total = buckets.sumOf { it.value }
     DashboardCard {
+        if (buckets.all { it.value == 0 }) {
+            ChartEmpty("No sessions in this period.", ElhaIcon.CALENDAR)
+            return@DashboardCard
+        }
         ChartHeader(
-            icon = "calendar",
             title = range.title,
             value = "$count",
             unit = if (count == 1) "session" else "sessions",
-            caption = if (range == RangeOption.YEAR) buckets[index].label else "Week of ${buckets[index].label}",
+            caption = "",
+            trailing = if (range == RangeOption.YEAR) buckets[index].label else "Week of ${buckets[index].label}",
         )
-        if (total == 0) {
-            ChartEmpty("No sessions in this period.")
+        Spacer(Modifier.height(Spacing.lg))
+        val items = buckets.map { BarItem(it.label, it.value.toDouble(), "${it.label}, ${it.value} sessions") }
+        // Weekly counts are small enough to count; monthly ones read better as bars.
+        if (buckets.maxOf { it.value } <= 8) {
+            PlateStacks(items, index) { index = it }
         } else {
-            Spacer(Modifier.height(Spacing.lg))
-            RoundedBars(
-                items = buckets.map { BarItem(it.label, it.value.toDouble(), "${it.label}, ${it.value} sessions") },
-                selectedIndex = index,
-                onSelect = { index = it },
-            )
+            RoundedBars(items, index) { index = it }
         }
     }
 }
@@ -459,17 +448,27 @@ private fun SessionsCard(state: FormaUiState, range: RangeOption, reference: Loc
 @Composable
 private fun AllTime(state: FormaUiState) {
     val sessions = state.completedSessions
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        SectionHeader(title = "All time")
-        GroupCard {
+    val time = Formatters.durationParts(sessions.sumOf { it.durationSeconds })
+    val streak = TrainingStats.currentStreak(state.sessions)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionTitle("All time")
+        Column {
             listOf(
-                "Workouts" to "${sessions.size}",
-                "Time trained" to Formatters.joined(Formatters.durationParts(sessions.sumOf { it.durationSeconds })),
-                "Reps logged" to String.format(Locale.US, "%,d", sessions.sumOf { TrainingStats.sessionReps(it) }),
-                "Current streak" to TrainingStats.currentStreak(state.sessions).let { "$it ${if (it == 1) "day" else "days"}" },
-            ).forEachIndexed { index, (label, value) ->
-                if (index > 0) FormaDivider()
-                Box(Modifier.padding(vertical = 13.dp)) { KeyValueRow(label, value) }
+                listOf(Triple("Workouts", "${sessions.size}", ""), Triple("Time trained", time.first, time.second)),
+                listOf(
+                    Triple("Reps", String.format(Locale.US, "%,d", sessions.sumOf { TrainingStats.sessionReps(it) }), ""),
+                    Triple("Current streak", "$streak", if (streak == 1) "day" else "days"),
+                ),
+            ).forEach { row ->
+                Hairline()
+                Row(Modifier.padding(vertical = Spacing.lg)) {
+                    row.forEach { (label, value, unit) ->
+                        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                            Text(label, style = DashboardType.label, color = FormaTheme.colors.textSecondary)
+                            ValueText(value, unit, DashboardType.metric)
+                        }
+                    }
+                }
             }
         }
     }
@@ -479,31 +478,29 @@ private fun AllTime(state: FormaUiState) {
 private fun CheckIns(state: FormaUiState, onLog: () -> Unit) {
     val colors = FormaTheme.colors
     val weightRecords = state.progress.filter { it.bodyweightKg != null }.sortedBy { it.recordedAt }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        SectionHeader(title = "Check-ins", actionLabel = "Log check-in", onAction = onLog)
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionTitle("Check-ins", actionLabel = "Log check-in", onAction = onLog)
         val latest = state.latestCheckIn
         if (latest == null) {
-            DashboardCard { ChartEmpty("Log bodyweight and a short note whenever you want a reference point. This is optional.") }
+            DashboardCard { ChartEmpty("Log bodyweight and a short note whenever you want a reference point. This is optional.", ElhaIcon.PROFILE) }
             return@Column
         }
         DashboardCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        latest.bodyweightKg?.let { Formatters.bodyWeight(it, state.units) } ?: "No weight logged",
-                        style = displayFont(28f, FontWeight.Bold),
-                        color = colors.text,
-                    )
+                    val weight = latest.bodyweightKg?.let { Formatters.bodyWeight(it, state.units).split(" ") }
+                    if (weight == null) Text("No weight logged", style = DashboardType.section, color = colors.text)
+                    else ValueText(weight.first(), weight.last(), DashboardType.value)
                     Text(
                         Formatters.longDate(FormaDate.date(latest.recordedAt)),
-                        style = bodyFont(11.5f),
+                        style = DashboardType.caption,
                         color = colors.textSecondary,
                     )
                 }
                 weightChange(weightRecords, state.units)?.let { change ->
                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(change, style = bodyFont(13f, FontWeight.SemiBold), color = colors.accentText)
-                        Text("since first", style = bodyFont(11f), color = colors.textSecondary)
+                        Text(change, style = DashboardType.title, color = colors.text)
+                        Text("since first", style = DashboardType.caption, color = colors.textSecondary)
                     }
                 }
             }
@@ -518,7 +515,8 @@ private fun CheckIns(state: FormaUiState, onLog: () -> Unit) {
                     values = recent.map { it.bodyweightKg ?: 0.0 },
                     selectedIndex = index,
                     description = "Bodyweight, ${recent.size} check-ins",
-                    includeZero = false,
+                    format = { Formatters.bodyWeight(it, state.units).substringBefore(" ") },
+                    showAverage = false,
                     onSelect = { index = it },
                 )
                 Text(
@@ -533,20 +531,23 @@ private fun CheckIns(state: FormaUiState, onLog: () -> Unit) {
 
 @Composable
 private fun MuscleBalance(state: FormaUiState, since: Long, until: Long, subtitle: String) {
+    val colors = FormaTheme.colors
     val rows = TrainingStats.muscleSets(state.sessions, state.exercises, since, until)
-    ChartCard(
-        title = "Muscle balance",
-        subtitle = subtitle,
-        empty = rows.isEmpty(),
-        emptyMessage = "Log sets to see which muscles you train.",
-    ) {
+    DashboardCard {
+        if (rows.isEmpty()) {
+            ChartEmpty("Log sets to see which muscles you train.", ElhaIcon.WORKOUTS)
+            return@DashboardCard
+        }
         val top = rows.maxOf { it.sets }
-        rows.forEach { row ->
-            BarRow(
-                label = row.group.label,
-                value = "${row.sets} ${if (row.sets == 1) "set" else "sets"}",
-                fraction = row.sets.toFloat() / top,
-            )
+        Row(Modifier.fillMaxWidth()) {
+            Text("Muscle balance", style = DashboardType.label, color = colors.textSecondary, modifier = Modifier.weight(1f))
+            Text(subtitle, style = DashboardType.label, color = colors.textSecondary)
+        }
+        Text("Most work: ${rows.first().group.label}", style = DashboardType.section, color = colors.text)
+        Column(Modifier.padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+            rows.forEachIndexed { index, row ->
+                ShareRow(row.group.label, "${row.sets} ${if (row.sets == 1) "set" else "sets"}", row.sets.toFloat() / top, lead = index == 0)
+            }
         }
     }
 }
@@ -555,44 +556,51 @@ private fun MuscleBalance(state: FormaUiState, since: Long, until: Long, subtitl
 private fun PersonalRecords(state: FormaUiState) {
     val colors = FormaTheme.colors
     val records = TrainingStats.personalRecords(state.sessions).take(5)
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-        SectionHeader(title = "Personal records")
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionTitle("Personal records")
         if (records.isEmpty()) {
-            DashboardCard { ChartEmpty("Log a weight with your sets and your heaviest lifts appear here.") }
-        } else {
-            GroupCard {
-                records.forEachIndexed { index, record ->
-                    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                state.exercises.firstOrNull { it.id == record.exerciseId }?.name
-                                    ?: ExerciseCatalog.name(record.exerciseId),
-                                style = bodyFont(14f, FontWeight.SemiBold),
-                                color = colors.text,
-                            )
-                            Text(
-                                Formatters.shortDate(FormaDate.date(record.achievedAt)),
-                                style = bodyFont(11f),
-                                color = colors.textTertiary,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                "${Formatters.weight(record.weightKg, state.units)} × ${record.reps}",
-                                style = displayFont(17f, FontWeight.Bold),
-                                color = colors.text,
-                            )
-                            val change = record.changeKg
-                            if (change != null && abs(change) >= 0.1) {
+            DashboardCard { ChartEmpty("Log a weight with your sets and your heaviest lifts appear here.", ElhaIcon.TROPHY) }
+            return@Column
+        }
+        DashboardCard(padding = 0.dp) {
+            records.forEachIndexed { index, record ->
+                if (index > 0) Hairline(inset = DashboardSpec.cardPadding)
+                Row(
+                    Modifier.padding(horizontal = DashboardSpec.cardPadding, vertical = 14.dp).semantics(mergeDescendants = true) {},
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            state.exercises.firstOrNull { it.id == record.exerciseId }?.name ?: ExerciseCatalog.name(record.exerciseId),
+                            style = DashboardType.title,
+                            color = colors.text,
+                        )
+                        Text(Formatters.shortDate(FormaDate.date(record.achievedAt)), style = DashboardType.caption, color = colors.textSecondary)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "${Formatters.weight(record.weightKg, state.units)} × ${record.reps}",
+                            style = displayFont(18f, FontWeight.SemiBold),
+                            color = colors.text,
+                        )
+                        val change = record.changeKg
+                        if (change != null && abs(change) >= 0.1) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                ElhaGlyph(
+                                    if (change > 0) ElhaIcon.UP else ElhaIcon.DOWN,
+                                    size = 13.dp,
+                                    tint = if (change > 0) colors.accentText else colors.textSecondary,
+                                    weight = 2.4f,
+                                )
                                 Text(
-                                    (if (change > 0) "+" else "−") + Formatters.weight(abs(change), state.units) + " last session",
-                                    style = bodyFont(11f, FontWeight.Medium),
-                                    color = if (change > 0) colors.accentText else colors.textSecondary,
+                                    "${Formatters.weight(abs(change), state.units)} last session",
+                                    style = DashboardType.caption,
+                                    color = colors.textSecondary,
                                 )
                             }
                         }
                     }
-                    if (index != records.lastIndex) FormaDivider()
                 }
             }
         }
@@ -610,67 +618,6 @@ private fun weightChange(records: List<ProgressRecord>, units: UnitSystem): Stri
     val magnitude = if (units == UnitSystem.KG) abs(delta) else abs(delta) * 2.2046226218
     val suffix = if (units == UnitSystem.KG) "kg" else "lb"
     return "$sign${String.format(Locale.US, "%.1f", magnitude)} $suffix"
-}
-
-@Composable
-private fun ChartCard(
-    title: String,
-    subtitle: String,
-    empty: Boolean,
-    emptyMessage: String,
-    content: @Composable () -> Unit,
-) {
-    val colors = FormaTheme.colors
-    DashboardCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBadge("figure.strengthtraining.traditional")
-            Text(title, style = displayFont(16f, FontWeight.SemiBold), color = colors.text, modifier = Modifier.weight(1f))
-            Text(subtitle, style = bodyFont(12.5f), color = colors.textSecondary)
-        }
-        if (empty) {
-            ChartEmpty(emptyMessage)
-        } else {
-            Column(Modifier.padding(top = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) { content() }
-        }
-    }
-}
-
-@Composable
-private fun HistoryRow(session: WorkoutSession, onClick: () -> Unit) {
-    val colors = FormaTheme.colors
-    val date = FormaDate.date(session.startedAt)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(Radius.md))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(Radius.md))
-            .formaClickable(onClick = onClick)
-            .padding(Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Column(
-            Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.surfaceRaised),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text("${date.dayOfMonth}", style = displayFont(17f, FontWeight.Bold), color = colors.text)
-            Text(
-                date.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault())).uppercase(),
-                style = bodyFont(8.5f, FontWeight.SemiBold),
-                color = colors.textTertiary,
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(session.title, style = bodyFont(14f, FontWeight.SemiBold), color = colors.text)
-            Text(TrainingStats.sessionSubtitle(session), style = bodyFont(10.5f), color = colors.textTertiary)
-        }
-        FormaIcon("chevron.right", size = 11.dp, tint = colors.textTertiary)
-    }
 }
 
 // MARK: - Check-in

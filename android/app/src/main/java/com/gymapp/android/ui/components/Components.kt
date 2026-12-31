@@ -5,7 +5,6 @@ import com.gymapp.android.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.aspectRatio
-import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -54,7 +53,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
@@ -95,24 +93,20 @@ import com.gymapp.android.ui.theme.formaAccentBrush
 fun FormaBackground(modifier: Modifier = Modifier) {
     val colors = FormaTheme.colors
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.background, colors.backgroundAlt)))) {
-        val blurSupported = Build.VERSION.SDK_INT >= 31
-        Box(
-            Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 0.dp)
-                .size(380.dp)
-                .offset(x = 140.dp, y = (-300).dp)
-                .then(if (blurSupported) Modifier.blur(90.dp) else Modifier)
-                .background(colors.accent.copy(alpha = 0.07f), CircleShape),
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomStart)
-                .size(300.dp)
-                .offset(x = (-180).dp, y = 420.dp)
-                .then(if (blurSupported) Modifier.blur(100.dp) else Modifier)
-                .background(colors.accent.copy(alpha = 0.035f), CircleShape),
-        )
+        // Drawn as gradients: blur needs Android 12, and without it these were hard-edged discs.
+        Canvas(Modifier.fillMaxSize()) {
+            fun glow(center: Offset, radius: Float, alpha: Float) = drawCircle(
+                Brush.radialGradient(
+                    listOf(colors.accent.copy(alpha = alpha), colors.accent.copy(alpha = alpha * 0.35f), colors.accent.copy(alpha = 0f)),
+                    center,
+                    radius,
+                ),
+                radius,
+                center,
+            )
+            glow(Offset(size.width - 50.dp.toPx(), (-110).dp.toPx()), 300.dp.toPx(), 0.07f)
+            glow(Offset((-30).dp.toPx(), size.height + 270.dp.toPx()), 280.dp.toPx(), 0.035f)
+        }
     }
 }
 

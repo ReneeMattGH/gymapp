@@ -38,7 +38,7 @@ Radius: rows 14, cards 20, hero cards 26, buttons and navigation fully round.
 | Stat tile | Radius 20, padding 16, value 28 |
 | Progress ring (weekly) | 104, line 11, fills over 600 ms |
 | Set stepper | 64 round; reps ±1, weight ±2.5 kg or ±5 lb |
-| Tab bar | Floating capsule, height 68, inset 16/8, raised surface, sliding accent indicator (260 ms) |
+| Tab bar | Floating capsule, height 66, inset 20/8, raised surface. Active tab opens to a 124 lime pill with its name (300 ms) |
 
 ## Motion
 
@@ -66,28 +66,43 @@ Computed only from logged, non-warm-up sets in completed sessions.
 ## Home and Progress dashboard
 
 Both platforms build these screens from the same parts: `Dashboard.kt` on Android and
-`Dashboard.swift` on iOS. `DashboardSpec` holds the same numbers in each. Change both together.
+`Dashboard.swift` on iOS. `DashboardSpec` and `DashboardType` hold the same numbers in each.
+Change both together. Icons come from `branding/source/icons.py`, which writes both platforms.
+
+Principles
+
+- Lime means one of three things: your data, the selected date, or the one action to take. Period
+  switches and icon buttons stay neutral.
+- A plate is a workout. The weekly goal and the sessions chart both count in plates.
+- One number leads each card. Labels are quiet, and context sits underneath in a full sentence or
+  a comparison with your own history.
+- No card inside a card. Tabs under charts are text with a rule.
+
+| Surface | Use | Look |
+| --- | --- | --- |
+| Feature | the one goal and next-workout card | raised, radius 28, border lit from the top |
+| Metric | day figures | raised, radius 22, no border |
+| Analytics | charts and lists | base surface, radius 24, hairline border |
+
+| Type role | Size and tracking |
+| --- | --- |
+| Hero | 68 bold, -5% |
+| Value, metric | 38 and 32 semibold, about -3% |
+| Page, section | 32 and 20 semibold |
+| Title, label, caption, axis | 15, 13, 12.5, 12. Nothing smaller |
 
 | Part | Value |
 | --- | --- |
-| Chart and goal cards | radius 26, padding 18, 1 border |
-| Metric cards | radius 22, padding 16, two equal columns, gap 12 |
-| Space between sections | 26 |
-| Goal bar | 12 high |
-| Bars | up to 28 wide, 136 high, full-height track |
-| Date pill | 50 by 74 |
-| Trend line | 132 high, 2.5 stroke |
-| Navigation | floating capsule 68 high, inset 16, solid accent pill on the active tab |
-| Motion | selection 220 ms, charts 450 ms, goal 700 ms, standard ease; off with reduced motion |
+| Section gap, title gap, card gap | 34, 14, 10 |
+| Goal plate | 10 high, 5 apart; the next one is outlined |
+| Bars | 14 wide, 124 high, top corners 5, number on the selected bar only |
+| Trend | 2 line, dashed average, range labels on the right, monotone curve |
+| Date cell | 48 by 72, selected pill radius 18 |
+| Motion | selection 200 ms, charts 420 ms, goal 480 ms plus 60 per plate; off with reduced motion |
 
 Tab order: Home, Workouts, Community, Progress, Profile.
 
-Home: greeting, weekly goal, today's workout, Recent Reports, Daily Activity, recent sessions,
-shortcuts, Apple Health (iOS only). Picking a bar in Recent Reports changes Daily Activity.
-
-Progress: date strip, that day's metrics, its week, trends, records, all time, check-ins,
-history. The selected date is the last day of every trend period.
-
 Data comes from logged sessions only (`TrainingStats`). Volume is weight times reps over sets
-with a weight. Elha stores no heart-rate history, so there is no heart-rate chart; the line
-chart shows volume, reps or session length instead.
+with a weight. "Usually" is the average training day of the last four weeks. The weekly comparison
+uses the same number of days of last week. Elha stores no heart-rate history, so there is no
+heart-rate chart.

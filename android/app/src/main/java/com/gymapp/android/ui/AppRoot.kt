@@ -46,6 +46,7 @@ import com.gymapp.android.core.AppDeepLink
 import com.gymapp.android.store.FormaUiState
 import com.gymapp.android.store.FormaViewModel
 import com.gymapp.android.ui.components.BrandMark
+import com.gymapp.android.ui.components.ElhaIcon
 import com.gymapp.android.ui.components.ErrorBanner
 import com.gymapp.android.ui.components.FormaBackground
 import com.gymapp.android.ui.components.FormaIcon
@@ -206,11 +207,11 @@ private fun NavHostController.openTab(route: String) {
 }
 
 private val TABS = listOf(
-    TabItem(Routes.HOME, "house", "Home"),
-    TabItem(Routes.WORKOUTS, "dumbbell", "Workouts"),
-    TabItem(Routes.COMMUNITY, "person.2", "Community"),
-    TabItem(Routes.PROGRESS, "chart.line.uptrend.xyaxis", "Progress"),
-    TabItem(Routes.PROFILE, "person.crop.circle", "Profile"),
+    TabItem(Routes.HOME, ElhaIcon.HOME, "Home"),
+    TabItem(Routes.WORKOUTS, ElhaIcon.WORKOUTS, "Workouts"),
+    TabItem(Routes.COMMUNITY, ElhaIcon.COMMUNITY, "Community"),
+    TabItem(Routes.PROGRESS, ElhaIcon.PROGRESS, "Progress"),
+    TabItem(Routes.PROFILE, ElhaIcon.PROFILE, "Profile"),
 )
 
 @Composable
